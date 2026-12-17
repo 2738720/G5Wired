@@ -1,3 +1,9 @@
+## G5Wired v1.4.4
+
+- **Per-weapon accurate shot limits** • Enforced each gun's accurate burst ceiling before recoil and spread break off target based on current Valorant weapon tuning (Patch 11.08 / 13.00 / 13.11): `Sheriff` and `Bandit` are locked to `1` shot, `Classic`, `Ghost`, `Guardian`, and `Warden` cap at `2` shots, `Vandal`, `Bulldog`, `Frenzy`, and `Stinger` cap at `3` shots, and `Phantom` and `Spectre` cap at `4` shots. Shot counts are remembered per weapon with tuned defaults (`Vandal` `2`, `Phantom`/`Spectre` `3`, `Sheriff`/`Bandit`/`Guardian` `1`).
+- **Recalibrated full-reset timings** • Updated **Sheriff** full recoil reset to `750 ms` (`770 ms` pause between shots so consecutive taps stay at first-bullet accuracy instead of compounding firing error), updated **Bandit** (`400 ms` per Patch 13.00), **Classic** (`280 ms`), **Ghost** (`330 ms`), **Frenzy** (`300 ms`), and **Stinger** (`325 ms`), and added multi-shot recovery padding for semi-auto and slower rifles.
+- **Grayed-out non-macro weapons** • Grayed out and disabled selection for **Shorty**, **Shotguns** (`Bucky`, `Judge`), **Sniper rifles** (`Marshal`, `Outlaw`, `Operator`), and **Machine guns** (`Ares`, `Odin`) in the **Valorant** tab while preserving the 4-column buy-menu layout.
+
 ## G5Wired v1.4.3
 
 - **Hold-to-repeat Valorant bursts with full recoil reset** • Added a **Hold repeat** switch (on by default) to the **Valorant** tab using the mouse's hardware cycle-until-release binding (`0x0E` with `record[1] |= 0x80`) so holding **Side Forward** continuously fires bursts with each weapon's full recoil/chamber reset pause between bursts (`395 ms` Vandal 1–3 shot, `370 ms` Phantom, per-gun values across all 20 weapons), stops immediately on release (even mid-burst), and restarts from Shot 1 on the next press.

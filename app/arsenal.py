@@ -18,20 +18,34 @@ GUNS = {
     "Marshal": (950, 1.5, 5), "Outlaw": (2400, 2.75, 2), "Operator": (4700, .6, 5),
     "Ares": (1600, 13, 50), "Odin": (3200, 12, 100),
 }
-# Minimum full recoil/spread or chamber recovery times (ms).
+# Non-precision / heavy weapons grayed out in the burst macro grid.
+DISABLED_GUNS = frozenset({
+    "Shorty", "Bucky", "Judge",
+    "Marshal", "Outlaw", "Operator",
+    "Ares", "Odin",
+})
+# Accurate burst shot ceiling per weapon before recoil/spread breaks off target.
+MAX_SHOTS = {
+    "Classic": 2, "Frenzy": 3, "Ghost": 2, "Bandit": 1, "Sheriff": 1,
+    "Stinger": 3, "Spectre": 4,
+    "Bulldog": 3, "Guardian": 2, "Phantom": 4, "Vandal": 3, "Warden": 2,
+}
+DEFAULT_SHOTS = {
+    "Classic": 2, "Frenzy": 3, "Ghost": 2, "Bandit": 1, "Sheriff": 1,
+    "Stinger": 3, "Spectre": 3,
+    "Bulldog": 3, "Guardian": 1, "Phantom": 3, "Vandal": 2, "Warden": 2,
+}
+# Minimum full recoil/spread recovery times (ms).
 RECOVERY_MS = {
-    "Classic": 250, "Shorty": 350, "Frenzy": 280,
-    "Ghost": 300, "Bandit": 340, "Sheriff": 400,
-    "Stinger": 300, "Spectre": 325,
-    "Bucky": 920, "Judge": 350,
+    "Classic": 280, "Frenzy": 300,
+    "Ghost": 330, "Bandit": 400, "Sheriff": 750,
+    "Stinger": 325, "Spectre": 325,
     "Bulldog": 350, "Guardian": 350, "Phantom": 350, "Vandal": 375, "Warden": 375,
-    "Marshal": 680, "Outlaw": 380, "Operator": 1680,
-    "Ares": 425, "Odin": 450,
 }
 
 
-@lru_cache(maxsize=100)
-def icon(name, width, height):
+@lru_cache(maxsize=200)
+def icon(name, width, height, color="#e4ebef"):
     """Original side profiles, drawn on a 200 by 64 design grid."""
     mask = Image.new("L", (800, 256))
     draw = ImageDraw.Draw(mask)
@@ -127,6 +141,6 @@ def icon(name, width, height):
     mask = mask.crop(mask.getbbox())
     ratio = min(width/mask.width, height/mask.height, height/200)
     mask = mask.resize((round(mask.width*ratio), round(mask.height*ratio)), Image.Resampling.LANCZOS)
-    out = Image.new("RGBA", mask.size, "#e4ebef")
+    out = Image.new("RGBA", mask.size, color)
     out.putalpha(mask)
     return out

@@ -215,58 +215,86 @@ def check():
                     print(tab, app.panel.winfo_width(), app.panel.winfo_reqwidth(),
                           app.panel.winfo_reqheight(), flush=True)
                 panel = app.panel
-                assert len(panel.rects) == 20 and panel.auto_write.get() == 1 and panel.hold_switch.get() == 1 and panel.jitter_switch.get() == 1
+                assert len(panel.rects) == 12 and len(panel.disabled_rects) == 8
+                assert panel.auto_write.get() == 1 and panel.hold_switch.get() == 1 and panel.jitter_switch.get() == 1
                 with (patch.object(driver, "apply_burst") as write_burst,
                       patch.object(driver, "restore_forward") as restore_burst):
-                    x,y,r,b = panel.rects["Outlaw"]
-                    panel.grid_view.event_generate("<Button-1>", x=(x+r)//2, y=(y+b)//2)
+                    for disabled in ("Outlaw", "Odin", "Bucky"):
+                        dx, dy, dr, db = panel.disabled_rects[disabled]
+                        panel.grid_view.event_generate("<Button-1>", x=(dx + dr) // 2, y=(dy + db) // 2)
+                        app.update()
+                        assert panel.settings.weapon == "Vandal" and write_burst.call_count == 0
+                    sx, sy, sr, sb = panel.rects["Sheriff"]
+                    panel.grid_view.event_generate("<Button-1>", x=(sx + sr) // 2, y=(sy + sb) // 2)
                     pump(lambda: app.pending is None and app.burst_request is None and app.burst_inflight is None)
-                    write_burst.assert_called_once()
+                    assert write_burst.call_count == 1
+                    assert panel.count_menu.cget("state") == "disabled"
+                    assert panel.count_menu.cget("values") == ["1"] and panel.count_menu.get() == "1"
+                    assert "Sheriff · 1-shot hold" in panel.device_status.cget("text")
+                    assert "Locked to 1" in panel.summary.cget("text")
+                    for times, holds, reset_ms in write_burst.call_args.kwargs["cycles"]:
+                        assert times == (0,) and 770 <= reset_ms <= 792
+                    px, py, pr, pb = panel.rects["Phantom"]
+                    panel.grid_view.event_generate("<Button-1>", x=(px + pr) // 2, y=(py + pb) // 2)
+                    pump(lambda: app.pending is None and app.burst_request is None and app.burst_inflight is None)
+                    assert write_burst.call_count == 2
+                    assert panel.count_menu.cget("state") == "normal"
+                    assert panel.count_menu.cget("values") == ["1", "2", "3", "4"] and panel.count_menu.get() == "3"
+                    panel.count_menu._dropdown_callback("4")
+                    pump(lambda: app.pending is None and app.burst_request is None and app.burst_inflight is None)
+                    assert write_burst.call_count == 3 and panel.settings.count == 4
                     assert write_burst.call_args.args == (driver.PID,)
                     assert write_burst.call_args.kwargs["hold_repeat"] is True
                     cycles = write_burst.call_args.kwargs["cycles"]
                     assert len(cycles) == 5
                     for times, holds, reset_ms in cycles:
-                        assert times[0] == 0 and 364 <= times[1] <= 372
-                        assert len(holds) == 2 and all(18 <= h <= 24 for h in holds)
-                        assert 400 <= reset_ms <= 416
-                    assert "Outlaw · 2-shot hold" in panel.device_status.cget("text")
+                        assert times[0] == 0 and len(times) == 4
+                        assert len(holds) == 4 and all(18 <= h <= 24 for h in holds)
+                        assert 390 <= reset_ms <= 406
+                    assert "Phantom · 4-shot hold" in panel.device_status.cget("text")
                     assert "Written to Side Forward" in panel.device_status.cget("text")
+                    vx, vy, vr, vb = panel.rects["Vandal"]
+                    panel.grid_view.event_generate("<Button-1>", x=(vx + vr) // 2, y=(vy + vb) // 2)
+                    pump(lambda: app.pending is None and app.burst_request is None and app.burst_inflight is None)
+                    assert write_burst.call_count == 4 and panel.settings.count == 2
+                    assert panel.count_menu.cget("values") == ["1", "2", "3"] and panel.count_menu.get() == "2"
+                    panel.grid_view.event_generate("<Button-1>", x=(px + pr) // 2, y=(py + pb) // 2)
+                    pump(lambda: app.pending is None and app.burst_request is None and app.burst_inflight is None)
+                    assert write_burst.call_count == 5 and panel.settings.count == 4
                     panel.change("key", "F7")
                     app.update()
-                    assert write_burst.call_count == 1
-                    assert panel.times == [0, 364] and panel.settings.weapon == "Outlaw"
+                    assert write_burst.call_count == 5
+                    assert panel.times == [0, 91, 182, 273] and panel.settings.weapon == "Phantom"
                     assert main.PracticeSettings().key == "F7"
                     panel.jitter_switch.deselect()
                     panel.toggle_jitter()
                     pump(lambda: app.pending is None and app.burst_request is None and app.burst_inflight is None)
                     assert not app.burst_jitter and not main.PracticeSettings().jitter
-                    assert write_burst.call_count == 2
+                    assert write_burst.call_count == 6
                     assert write_burst.call_args_list[-1].kwargs == {
-                        "cycles": (((0, 364), (20, 20), 400),), "hold_repeat": True,
+                        "cycles": (((0, 91, 182, 273), (20, 20, 20, 20), 390),), "hold_repeat": True,
                     }
                     panel.hold_switch.deselect()
                     panel.toggle_hold()
                     pump(lambda: app.pending is None and app.burst_request is None and app.burst_inflight is None)
                     assert not app.burst_hold and not main.PracticeSettings().hold_repeat
-                    assert write_burst.call_count == 3
-                    assert write_burst.call_args_list[-1].args == (driver.PID, (0, 364), (20, 20))
+                    assert write_burst.call_count == 7
+                    assert write_burst.call_args_list[-1].args == (driver.PID, (0, 91, 182, 273), (20, 20, 20, 20))
                     panel.change("count", 1)
                     pump(lambda: app.pending is None and app.burst_request is None and app.burst_inflight is None)
                     assert write_burst.call_args_list[-1].args == (driver.PID, (0,), (20,))
                     panel.auto_write.deselect()
                     panel.toggle_auto_write()
                     assert not app.auto_burst and not main.PracticeSettings().auto_write
-                    vx,vy,vr,vb = panel.rects["Vandal"]
                     panel.grid_view.event_generate("<Button-1>", x=(vx+vr)//2, y=(vy+vb)//2)
                     app.update()
-                    assert write_burst.call_count == 4
+                    assert write_burst.call_count == 8
                     app.write_now()
                     pump(lambda: app.pending is None and app.burst_request is None and app.burst_inflight is None)
-                    assert write_burst.call_count == 5 and write_burst.call_args_list[-1].args == (driver.PID, (0,), (20,))
+                    assert write_burst.call_count == 9 and write_burst.call_args_list[-1].args == (driver.PID, (0, 103), (20, 20))
                     panel.change("count", 3)
                     app.update()
-                    assert write_burst.call_count == 5
+                    assert write_burst.call_count == 9
                     app.restore_forward()
                     pump(lambda: app.pending is None and app.burst_request is None and app.burst_inflight is None)
                     restore_burst.assert_called_once_with(driver.PID)
@@ -274,7 +302,7 @@ def check():
                     panel.auto_write.select()
                     panel.toggle_auto_write()
                     pump(lambda: app.pending is None and app.burst_request is None and app.burst_inflight is None)
-                    assert write_burst.call_count == 6
+                    assert write_burst.call_count == 10
                     assert write_burst.call_args_list[-1].args == (driver.PID, (0, 103, 205), (20, 20, 20))
                 app.tabs.set("Macros")
                 app.render("Macros")

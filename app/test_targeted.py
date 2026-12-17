@@ -177,8 +177,8 @@ class Targeted(TestCase):
         self.assertEqual(driver.burst_slot(driver.ALT_PID), 7)
         for pid in (driver.PID, driver.ALT_PID):
             slot = driver.burst_slot(pid)
-            for gun in arsenal.GUNS:
-                for count in range(1, 7):
+            for gun, limit in arsenal.MAX_SHOTS.items():
+                for count in range(1, limit + 1):
                     with self.subTest(pid=hex(pid), gun=gun, count=count):
                         times = tuple(beats(gun, count))
                         blocks = driver.burst_blocks(times, pid=pid)
@@ -213,8 +213,8 @@ class Targeted(TestCase):
         self.assertEqual(driver.burst_blocks((0, 147))[0][1], bytes.fromhex("01 00 94 f1 7f f1 94 f1 01 f1"))
         self.assertEqual(driver.burst_blocks((0, 148))[0][1], bytes.fromhex("01 00 94 f1 01 f1 7f 00 94 f1 01 f1"))
         self.assertEqual(driver.burst_blocks((0, 274))[0][1], bytes.fromhex("01 00 94 f1 7f f1 7f 00 94 f1 01 f1"))
-        op_blocks = driver.burst_blocks(beats("Operator", 5))
-        self.assertGreater(len(op_blocks[:-2]), 1)
+        long_blocks = driver.burst_blocks((0, 667, 1334, 2001, 2668))
+        self.assertGreater(len(long_blocks[:-2]), 1)
 
         self.assertEqual(
             driver.burst_blocks((0, 105, 211), (18, 22, 19), pid=driver.ALT_PID),

@@ -80,7 +80,7 @@ class App(c.CTk):
         self.tabs.set(TABS[0])
         for index, name in enumerate(TABS, 1):
             self.bind(f"<Control-Key-{index}>", lambda _, name=name:self.tabs.activate(name, self.render))
-        label(rail, "G5 Wired    1.4.3", 12, MUTED).pack(side="bottom", anchor="w", padx=22, pady=(4, 15))
+        label(rail, "G5 Wired    1.4.4", 12, MUTED).pack(side="bottom", anchor="w", padx=22, pady=(4, 15))
         tray = button(rail, "Minimize to tray", self.minimize_to_tray)
         tray.pack(side="bottom", padx=16, fill="x", pady=(8, 10))
         self.listener_status = label(rail, "Off · Shortcuts paused", 12, MUTED)

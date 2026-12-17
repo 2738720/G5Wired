@@ -9,7 +9,7 @@ import tkinter as tk
 import customtkinter as c
 from PIL import ImageTk
 
-from arsenal import COLUMNS, GUNS, RECOVERY_MS, icon
+from arsenal import COLUMNS, DEFAULT_SHOTS, DISABLED_GUNS, GUNS, MAX_SHOTS, RECOVERY_MS, icon
 from storage import data_dir
 from theme import BG, CARD, FIELD, MINT, MUTED, TEXT, WARN, button, label, menu
 
@@ -17,9 +17,15 @@ GREEN = "#75f5ce"
 KEYS = ["Space", "F", "E", "Q", "V", "B", "C", "X", "Z", "F6", "F7", "F8", "F9"]
 
 
+def clamp_shots(weapon, count):
+    if weapon not in MAX_SHOTS:
+        raise ValueError(f"Unsupported macro weapon: {weapon}")
+    return max(1, min(int(count), MAX_SHOTS[weapon], GUNS[weapon][2]))
+
+
 def beats(weapon, count):
-    _, rate, magazine = GUNS[weapon]
-    return [round(n * 1000 / rate) for n in range(min(count, magazine))]
+    _, rate, _ = GUNS[weapon]
+    return [round(n * 1000 / rate) for n in range(clamp_shots(weapon, count))]
 
 
 def jitter_cap(rate):
@@ -43,10 +49,17 @@ def burst_plan(weapon, count, jitter=False, rng=None):
 
 
 def reset_wait_ms(weapon, count):
-    _, rate, mag = GUNS[weapon]
-    shots = min(count, mag)
-    spray_extra = (shots - 3) * 20 if rate >= 7 and shots > 3 else 0
-    return max(math.ceil(1000 / rate) + 15, RECOVERY_MS[weapon] + 20 + spray_extra)
+    shots = clamp_shots(weapon, count)
+    _, rate, _ = GUNS[weapon]
+    if rate < 7 and shots >= 2:
+        extra = (shots - 1) * 40
+    elif rate == 7 and shots >= 2:
+        extra = (shots - 1) * 30
+    elif rate > 7 and shots > 3:
+        extra = (shots - 3) * 20
+    else:
+        extra = 0
+    return max(math.ceil(1000 / rate) + 15, RECOVERY_MS[weapon] + 20 + extra)
 
 
 def reset_jitter_cap(min_reset):
@@ -71,20 +84,51 @@ def repeat_burst_plan(weapon, count, jitter=False, cycles=None, rng=None):
 class PracticeSettings:
     def __init__(self, path=None):
         self.path = path or data_dir() / "valorant_profile.json"
-        self.weapon, self.key, self.count = "Vandal", "Space", 3
+        self.weapon, self.key = "Vandal", "Space"
+        self.counts = dict(DEFAULT_SHOTS)
+        self.count = self.counts[self.weapon]
         self.auto_write, self.jitter, self.hold_repeat = True, True, True
         try:
             data = json.loads(self.path.read_text(encoding="utf8"))
-            if data["weapon"] in GUNS and data["key"] in KEYS and type(data["count"]) is int and 1 <= data["count"] <= 6:
-                self.weapon, self.key, self.count = data["weapon"], data["key"], data["count"]
-                for attr in ("auto_write", "jitter", "hold_repeat"):
-                    if attr in data and type(data[attr]) is bool:
-                        setattr(self, attr, data[attr])
+            if not isinstance(data, dict) or data.get("weapon") not in GUNS:
+                return
+            if data.get("key") in KEYS:
+                self.key = data["key"]
+            raw_counts = data.get("counts")
+            if isinstance(raw_counts, dict):
+                for weapon_name, shot_count in raw_counts.items():
+                    if weapon_name in MAX_SHOTS and type(shot_count) is int:
+                        self.counts[weapon_name] = clamp_shots(weapon_name, shot_count)
+            weapon = data["weapon"]
+            if weapon in MAX_SHOTS:
+                self.weapon = weapon
+                has_per_weapon = (isinstance(raw_counts, dict)
+                                  and weapon in raw_counts
+                                  and type(raw_counts[weapon]) is int)
+                if type(data.get("count")) is int and not has_per_weapon:
+                    self.counts[weapon] = clamp_shots(weapon, data["count"])
+            elif weapon not in DISABLED_GUNS:
+                return
+            self.count = self.counts[self.weapon]
+            for attr in ("auto_write", "jitter", "hold_repeat"):
+                if attr in data and type(data[attr]) is bool:
+                    setattr(self, attr, data[attr])
         except (OSError, ValueError, KeyError, TypeError):
             pass
 
+    def select_weapon(self, weapon):
+        if weapon not in MAX_SHOTS:
+            raise ValueError(f"Unsupported macro weapon: {weapon}")
+        self.weapon = weapon
+        self.count = clamp_shots(weapon, self.counts.get(weapon, DEFAULT_SHOTS[weapon]))
+        self.counts[weapon] = self.count
+
+    def set_count(self, count):
+        self.count = clamp_shots(self.weapon, count)
+        self.counts[self.weapon] = self.count
+
     def save(self):
-        data = dict(weapon=self.weapon, key=self.key, count=self.count,
+        data = dict(weapon=self.weapon, key=self.key, count=self.count, counts=self.counts,
                     auto_write=self.auto_write, jitter=self.jitter, hold_repeat=self.hold_repeat)
         with NamedTemporaryFile(dir=self.path.parent, delete=False) as temp:
             temp.write(json.dumps(data).encode())
@@ -103,6 +147,7 @@ class ValorantPanel(c.CTkFrame):
         self.jobs = []
         self.images = {}
         self.rects = {}
+        self.disabled_rects = {}
         self.saved = True
         self.running = False
         self.down = False
@@ -122,11 +167,14 @@ class ValorantPanel(c.CTkFrame):
         self.summary = label(controls, "", 15, GREEN, True)
         self.summary.pack(side="left")
         button(controls, "Preview", self.preview, 88).pack(side="right")
-        for field, title, choices, width in (("key","Key",KEYS,94), ("count","Shots",range(1,7),66)):
-            control = menu(controls, choices, getattr(settings,field),
-                           lambda v, f=field: self.change(f,v), width)
-            control.pack(side="right", padx=(6,12))
-            label(controls, title, 13, MUTED).pack(side="right")
+        self.key_menu = menu(controls, KEYS, settings.key, lambda v: self.change("key", v), 94)
+        self.key_menu.pack(side="right", padx=(6, 12))
+        label(controls, "Key", 13, MUTED).pack(side="right")
+        self.count_menu = menu(controls, range(1, MAX_SHOTS[settings.weapon] + 1), settings.count,
+                               lambda v: self.change("count", int(v)), 66)
+        self.count_menu.configure(command=lambda v: self.change("count", int(v)))
+        self.count_menu.pack(side="right", padx=(6, 12))
+        label(controls, "Shots", 13, MUTED).pack(side="right")
         self.track = tk.Canvas(self, highlightthickness=0, bg=CARD, height=8, width=1)
         self.track.pack(fill="x", pady=(10,4))
         self.track.bind("<Configure>", lambda _: self.paint_beats())
@@ -218,9 +266,29 @@ class ValorantPanel(c.CTkFrame):
             self.grid_view.focus_set()
             self.change("weapon", name)
 
+    def sync_count_menu(self):
+        limit = MAX_SHOTS[self.settings.weapon]
+        values = [str(n) for n in range(1, limit + 1)]
+        locked = limit == 1
+        self.count_menu.configure(
+            values=values,
+            state="disabled" if locked else "normal",
+            text_color=MUTED if locked else TEXT,
+            button_color=CARD if locked else FIELD,
+            command=lambda v: self.change("count", int(v)),
+        )
+        self.count_menu.set(str(self.settings.count))
+
     def change(self, field, value):
         previous = self.settings.weapon
-        setattr(self.settings, field, value)
+        if field == "weapon":
+            if value not in MAX_SHOTS:
+                return
+            self.settings.select_weapon(value)
+        elif field == "count":
+            self.settings.set_count(int(value))
+        elif field == "key":
+            self.settings.key = value
         self.down = False
         try:
             self.settings.save()
@@ -266,6 +334,7 @@ class ValorantPanel(c.CTkFrame):
         p.delete("all")
         self.images.clear()
         self.rects.clear()
+        self.disabled_rects.clear()
         scale = min(self._get_widget_scaling(), h/340)
         gap, heading = round(5*scale), round(21*scale)
         font = ("Segoe UI Semibold", -round(12*scale))
@@ -277,30 +346,43 @@ class ValorantPanel(c.CTkFrame):
             step = (h+gap-heading*len(groups))/rows
             y = 0
             for title,names in groups:
-                p.create_text((x+r)/2,y+heading*.43,text=title.upper(),fill="#c6d2d9",
+                group_disabled = all(name in DISABLED_GUNS for name in names)
+                p.create_text((x+r)/2,y+heading*.43,text=title.upper(),
+                              fill="#5d6470" if group_disabled else "#c6d2d9",
                               font=("Segoe UI Semibold",-round(11*scale)))
                 y += heading
                 for name in names:
                     bottom = round(y+step-gap)-1
                     top = round(y)+1
-                    self.rects[name] = (x,top,r,bottom)
-                    p.create_rectangle(x,top,r,bottom,tags=(name,))
-                    self.color(name)
+                    disabled = name in DISABLED_GUNS
                     cap = round(19*scale)
-                    im = icon(name, int((r-x)*.84), max(6,bottom-top-cap-round(9*scale)))
+                    icon_h = max(6, bottom - top - cap - round(9*scale))
+                    if disabled:
+                        self.disabled_rects[name] = (x, top, r, bottom)
+                        p.create_rectangle(x, top, r, bottom, fill="#23262c", outline="#30343d", width=1, tags=(name,))
+                        im = icon(name, int((r - x) * .84), icon_h, color="#555c68")
+                    else:
+                        self.rects[name] = (x, top, r, bottom)
+                        p.create_rectangle(x, top, r, bottom, tags=(name,))
+                        self.color(name)
+                        im = icon(name, int((r - x) * .84), icon_h)
                     self.images[name] = ImageTk.PhotoImage(im, master=p)
                     p.create_image((x+r)/2, (top+bottom-cap)/2+2, image=self.images[name])
                     price = GUNS[name][0]
                     p.create_text(x+7,bottom-cap/2-1,anchor="w",text=f"{price:,}" if price else "FREE",
-                                  fill="#c6d2d9",font=("Segoe UI",-round(11*scale)))
-                    p.create_text(r-7,bottom-cap/2-1,anchor="e",text=name.upper(),fill="white",font=font)
+                                  fill="#58606d" if disabled else "#c6d2d9",font=("Segoe UI",-round(11*scale)))
+                    p.create_text(r-7,bottom-cap/2-1,anchor="e",text=name.upper(),
+                                  fill="#58606d" if disabled else "white",font=font)
                     y += step
 
     def refresh(self):
         s = self.settings
-        _, rate, mag = GUNS[s.weapon]
+        _, rate, _ = GUNS[s.weapon]
+        limit = MAX_SHOTS[s.weapon]
         self.times = beats(s.weapon, s.count)
-        self.summary.configure(text=f"{s.weapon}   /   {rate:g} shots/s   /   {mag} rounds")
+        self.sync_count_menu()
+        cap_label = "Locked to 1" if limit == 1 else f"Max {limit} shots"
+        self.summary.configure(text=f"{s.weapon}   /   {rate:g} shots/s   /   {cap_label}")
         jitter = f"(+0–{jitter_cap(rate)} ms)" if self.app.burst_jitter else "exact"
         parts = [
             f"{s.key} previews {len(self.times)} {'beat' if len(self.times)==1 else 'beats'}",
