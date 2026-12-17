@@ -5,7 +5,6 @@ from threading import Event
 import unittest
 
 import macros
-from valorant import WEAPONS, preset
 from macro_runtime import Runtime
 
 
@@ -60,23 +59,7 @@ class Storage(unittest.TestCase):
 
 
 class Validation(unittest.TestCase):
-    def test_burst_windows(self):
-        for weapon, (_, ads, _, _) in WEAPONS.items():
-            for sight in ("Hip fire", "ADS"):
-                if sight == "ADS" and not ads:
-                    with self.assertRaises(ValueError):
-                        preset(weapon, sight, 3, None, "Hold to repeat", "x1")
-                    continue
-                for count in range(1, 7):
-                    for mode in macros.MODES[:2]:
-                        item, rate, hold, gap = preset(weapon, sight, count, None, mode, "x1")
-                        macros.validate_library([item])
-                        self.assertLess((count - 1) * 1000 / rate, hold)
-                        self.assertLess(hold, count * 1000 / rate)
-                        if mode == "Hold to repeat":
-                            self.assertEqual(item["steps"][1]["value"] + macros.REPEAT_GAP_MS, gap)
-                        else:
-                            self.assertEqual(len(item["steps"]), 1)
+    def test_hold_limits(self):
         for value in (True, 0, -5, 600001, "5"):
             with self.assertRaises(ValueError):
                 macros.validate_step(step("hold_left", value))

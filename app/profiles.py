@@ -39,14 +39,14 @@ def save(config, path=PROFILE):
         temp.unlink(missing_ok=True)
 
 
-def palette(config):
+def palette(config, *, preview=False):
     """Use representative 8-bit colors for slots with only captured nibbles."""
-    data = dict(driver.segments(replace(config, brightness=7)))[0x20]
+    data = dict(driver.segments(config if preview else replace(config, brightness=7)))[0x20]
     def decode(values):
         return tuple((15 - n) * 17 for n in values)
-    dpi = [rgb or decode(v & 15 for v in data[i*3:i*3+3])
+    dpi = [(not preview and rgb) or decode(v & 15 for v in data[i*3:i*3+3])
            for i, rgb in enumerate(config.dpi_colors)]
-    led = [rgb or decode(v >> 4 for v in data[i*3:i*3+3])
+    led = [(not preview and rgb) or decode(v >> 4 for v in data[i*3:i*3+3])
            for i, rgb in enumerate(config.led_colors[:6])]
-    led.append(config.led_colors[6] or decode((data[30] >> 4, data[30] & 15, data[31] & 15)))
+    led.append((not preview and config.led_colors[6]) or decode((data[30] >> 4, data[30] & 15, data[31] & 15)))
     return dpi, led

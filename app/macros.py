@@ -10,6 +10,21 @@ MODES = ("Press once", "Hold to repeat", "Toggle")
 REPEAT_GAP_MS = 50
 TRIGGERS = {"Unbound": "", "Keyboard hotkey": None, "XButton1 / Back": "x1",
             "XButton2 / Forward": "x2", "Middle Click": "middle"}
+SWIPES = {f"Middle swipe {d}": f"swipe:{d}" for d in ("up", "down", "left", "right")}
+TRIGGERS.update(SWIPES)
+
+
+def swipe(start, end):
+    dx, dy = end[0] - start[0], end[1] - start[1]
+    if max(abs(dx), abs(dy)) < 80:
+        return None
+    if abs(dx) >= 1.5 * abs(dy):
+        return "right" if dx > 0 else "left"
+    if abs(dy) >= 1.5 * abs(dx):
+        return "down" if dy > 0 else "up"
+    return None
+
+
 MOUSE_BUTTONS = ("left", "right", "middle", "x1", "x2")
 STEP_TYPES = {"Key press": "press", "Key release": "release", "Key combo": "combo",
               "Mouse click": "click", "Hold left (ms)": "hold_left", "Delay (ms)": "delay"}
@@ -116,11 +131,16 @@ def validate_library(items):
             raise ValueError(f"{name} uses an unknown trigger mode.")
         if isinstance(trigger, str) and trigger.startswith("keyboard:"):
             trigger = "keyboard:" + "+".join(chord(trigger.removeprefix("keyboard:"), hotkey=True))
+        elif trigger in SWIPES.values():
+            if mode != "Press once":
+                raise ValueError("Choose Press once for a swipe shortcut.")
         elif trigger not in ("", "x1", "x2", "middle"):
             raise ValueError(f"{name} uses an unknown trigger.")
         if trigger and trigger in triggers:
             raise ValueError("That trigger is already assigned to another macro.")
         triggers.add(trigger)
+        if "middle" in triggers and triggers.intersection(SWIPES.values()):
+            raise ValueError("Unbind Middle Click before adding swipes, or remove the swipe bindings first.")
         try:
             steps = validate_sequence(item["steps"])
         except ValueError as error:

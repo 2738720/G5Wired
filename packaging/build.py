@@ -12,16 +12,17 @@ build = Path("build")
 build.mkdir(exist_ok=True)
 icon = Image.new("RGBA", (256, 256))
 pen = ImageDraw.Draw(icon)
-pen.rounded_rectangle((4, 4, 252, 252), radius=54, fill="#191F29")
-pen.rounded_rectangle((62, 28, 194, 228), radius=64, outline="#61E2BD", width=16)
-pen.rounded_rectangle((117, 60, 139, 110), radius=11, fill="#61E2BD")
-pen.line((78, 146, 178, 146), fill="#61E2BD", width=14)
+pen.rounded_rectangle((4, 4, 252, 252), radius=54, fill="#191C23")
+pen.rounded_rectangle((62, 28, 194, 228), radius=64, outline="#94CAFF", width=16)
+pen.rounded_rectangle((117, 60, 139, 110), radius=11, fill="#94CAFF")
+pen.line((78, 146, 178, 146), fill="#94CAFF", width=14)
 icon.save(build / "G5Wired.ico")
 
 subprocess.run([sys.executable, "-m", "PyInstaller", "--noconfirm", "--windowed",
                 "--name", "G5Wired", "--icon", "build/G5Wired.ico", "--collect-all", "customtkinter",
                 "--hidden-import", "pystray._win32", "--hidden-import", "pynput.keyboard._win32",
                 "--hidden-import", "pynput.mouse._win32", "--add-data", "baseline_config.json:.",
+                "--add-data", "build/G5Wired.ico:.",
                 "app/windows.py"], check=True)
 
 dist = Path("dist")

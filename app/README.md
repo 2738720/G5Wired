@@ -4,29 +4,33 @@ Double-click **launch.bat**. Keep this folder beside the prepared `.venv` and
 `baseline_config.json`. The launcher uses local Python, CustomTkinter and hidapi.
 It never installs packages or checks for updates. Runtime needs no Internet.
 
-- The header checks the wired G5 every 2.5 seconds. Refresh retries immediately.
-  Stage 1–6 corresponds to GET byte 9 values 0–5. Only the active stage is read.
+- The sidebar checks the wired G5 every 2.5 seconds. The connection status updates automatically.
+  The 1140 reports a stage estimate. On 1D01 byte 9 cycles through seven values, so the app hides the estimate.
 - Edits save to `user_profile.json` automatically, even when disconnected.
   The first profile starts at Burst 3 (stage 5, 8000 DPI, red, 1000 Hz).
-- **Apply to mouse** sends a complete snapshot on a worker thread. Keep the
+- On USB 1D01 **Apply** writes a selected button, DPI group, polling rate or lighting group. Fire → Middle and an Ember color cycle worked on a test G5. Experimental writes could disable the mouse. The onboard profile cannot be backed up.
+- Leave one copy running for Windows Back and Forward on USB 1D01. The Side clicks switch in Buttons translates vendor input independently of Macro shortcuts. Games can ignore software-generated input.
+- On USB 1140 **Apply profile** sends a complete snapshot on a worker thread. Keep the
   mouse connected and close other mouse configuration tools during Apply.
-  Changes made during Apply need a second Apply. Startup and Refresh never write.
+  Changes made during Apply need a second Apply. Startup never writes.
 - In Constant mode, edit the active DPI stage color. RGB uses four bits per
   channel. Colors recovered from the template are representative values.
   The other effects and button routing have not been physically verified.
 - Buttons are listed by firmware slot. Default retains the original packed byte.
-  Keep left click assigned. **Restore Factory Defaults** replaces all local
+  Keep left click assigned. **Reset profile** replaces all local
   settings with the first captured image (Burst 1, stage 1, 1200 DPI, 500 Hz).
-  Click Apply to send it. This is a captured preset, not a firmware reset.
+  On USB 1D01 you must review each group separately. This preset does not reset firmware.
 
 ## Macros
+
+**Preserving existing onboard macros** • The manufacturer software can upload macro data. USB 1140 full-profile writes include a fixed captured record at 0x0400. They can overwrite your existing macro. USB 1D01 targeted writes skip that region, but changing a button can replace its binding. Default means the captured setting, not the current contents of the mouse. G5Wired cannot back up or restore manufacturer macros.
 
 Use the **Macros** tab to add a sequence of key presses, key releases, key
 combos, mouse clicks, and delays in milliseconds. Select a step to update,
 move, or remove it. **Save macro** writes the library to `macros.json` beside
 the portable executable or in `%LOCALAPPDATA%\G5Wired` for an installed copy.
-**Dry run** validates the sequence and reports its programmed delays.
-**Test in 3 sec** plays the draft once with time to focus another window.
+**Check steps** validates the sequence and reports its programmed delays.
+**Run once in 3 sec** plays the draft once with time to focus another window.
 
 Assign a mouse trigger or enter a keyboard hotkey such as `Ctrl+Shift+F8`.
 **Press once** plays one sequence. **Hold to repeat** plays until release.
@@ -36,45 +40,34 @@ held with the playback keys, so a single-key or mouse trigger is useful for
 Hold to repeat. The original trigger event still goes to Windows. Mouse
 triggers follow the OS-visible button after any onboard remapping.
 
-The background listener starts off. Turn it on after saving bindings. Playback
+The **Macro shortcuts** switch in the sidebar starts off. Turn it on after saving bindings. Playback
 runs one macro at a time. **Stop playback** cancels a run, and switching the
-listener off cancels playback and disables triggers. **Minimize to system tray**
-keeps the listener in its current state. The tray icon can reopen the window,
+switch off cancels playback and disables triggers. **Minimize to tray**
+keeps the switch in its current state. The tray icon can reopen the window,
 stop playback, or quit. Macros run locally through Windows input and use no
 onboard macro storage. The starter presets ship unbound. The microphone preset
 uses `Win+Alt+K` for apps that support the Windows mute shortcut.
 
-## Valorant timing presets
+## Valorant practice
 
-**[Riot prohibits unauthorized automation](https://www.riotgames.com/en/privacy-notice).**
-Using gameplay macros risks account suspension. The hub uses ordinary Windows
-input. A game may ignore it. The listener is global and starts disabled.
+Click a gun to preview its primary fire rhythm. Pick a shot count and press
+the selected key while this tab has focus to replay the lights. Your gun,
+key and count are saved in `valorant_profile.json` alongside your profile.
+The tab sends no game input and leaves existing macro assignments intact.
 
-Choose a weapon, firing mode and 1–6 rounds. One round gives a tap.
-Open in Macros creates an editable draft. Review the trigger and save.
-An occupied trigger leaves the new draft unbound. Check Buttons for any
-onboard remap required before the side button can send Back or Forward.
-Press once finishes a single burst. Hold to repeat cancels on trigger release,
-including mid-burst, once the listener processes the release.
+G5Wired checks Windows process names every half second, including in the tray.
+When it detects VALORANT.exe or VALORANT-Win64-Shipping.exe, it stops playback
+and pauses macro shortcuts and tests across apps. Two consecutive checks
+without either process restore the switch setting. Shortcuts also pause when
+the preview tab has focus or a process check fails. Onboard settings and
+ordinary Back and Forward translation remain independent.
 
-The offline table uses rounds per second from the VALORANT Wiki.
-
-| Weapon | Hip | ADS | Magazine | Auto pause after release |
-|---|---:|---:|---:|---:|
-| [Vandal](https://wiki.playvalorant.com/en-us/Vandal) | 9.75 | 8.775 | 25 | 375 ms |
-| [Phantom](https://wiki.playvalorant.com/en-us/Phantom) | 11 | 9.9 | 30 | 350 ms |
-| [Bulldog](https://wiki.playvalorant.com/en-us/Bulldog) | 10 | native burst | 24 | 350 ms |
-| [Spectre](https://wiki.playvalorant.com/en-us/Spectre) | 13.33 | 12 | 30 | 450 ms estimate |
-| [Stinger](https://wiki.playvalorant.com/en-us/Stinger) | 16 | native burst | 20 | 450 ms estimate |
-
-For N shots at rate R, the hold is round((N − 0.5) × 1000 / R) ms,
-midway between shot N and the next shot assuming the first fires immediately.
-Rifle pauses use historical recovery figures as a buffer after release.
-SMG pauses are adjustable defaults because primary recovery was unverified.
-The saved delay subtracts the runtime's 50 ms repeat gap. A 3-round Vandal
-hip-fire burst uses a 256 ms hold and 325 ms delay for a nominal 631 ms cycle.
-Timing cannot guarantee shot count or accuracy. Scheduling, spread, movement,
-rate modifiers, balance updates and reloads can all change results.
+The visual beats start at zero and use the nearest millisecond to
+`shot index × 1000 / primary rounds per second`, capped at magazine size.
+These are estimates. They do not model recoil, accuracy, ADS or rate changes.
+See [weapon stats](https://valorant.gs/weapons/) and [Riot patch 13.11](https://playvalorant.com/en-us/news/game-updates/valorant-patch-notes-13-11/).
+Process checks can lag or miss renamed executables. [Riot’s Terms](https://www.riotgames.com/en/terms-of-service)
+prohibit unauthorized automation.
 
 ## Local checks
 

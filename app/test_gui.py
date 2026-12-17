@@ -31,9 +31,13 @@ class Mouse:
 
 def check_macros(app, path):
     panel = app.macro_panel
-    assert panel.switch.get() == 0 and not app.macro_runtime.enabled
+    assert app.shortcuts.get() == 0 and not app.macro_runtime.enabled
     assert len(macros.load(path)) == 6
     assert not app.apply_btn.winfo_ismapped()
+    app.update()
+    panel.add_button._canvas.event_generate("<Enter>")
+    app.update()
+    assert "after the last step" in panel.help.cget("text")
     panel.new()
     panel.set_entry(panel.name, "GUI smoke macro")
     panel.set_entry(panel.value, "Ctrl+C")
@@ -67,8 +71,7 @@ def check_macros(app, path):
     panel.save()
     assert macros.load(path)[-1]["name"] == "Renamed smoke macro copy"
     assert macros.load(path)[-1]["trigger"] == ""
-    with patch.object(main.messagebox, "askyesno", return_value=True):
-        panel.delete()
+    panel.delete()
     assert macros.load(path)[-1]["name"] == "Renamed smoke macro"
 
 
@@ -86,7 +89,7 @@ def check_buttons(app, path):
     panel = app.panel
     assert len(panel.menus) == len(panel.diagram.callouts) == 9
     assert panel.menus[4].get() == "Default · Special"
-    assert panel.badges[4].cget("text") == "Macro needs Forward"
+    assert "Side Forward is set to" in panel.notice.cget("text") and "starts on Forward" in panel.notice.cget("text")
 
     _, _, circle, number = panel.diagram.callouts[1]
     x, y = map(int, panel.diagram.coords(number))
@@ -112,15 +115,15 @@ def check_buttons(app, path):
     assert macros.load(path)[-1]["trigger"] == "middle"
     assert editor.draft()["name"] == "Retain this unsaved name"
     assert editor.draft()["trigger"] == "middle"
-    assert "OFF" in panel.listener.cget("text")
+    assert not app.shortcuts.get()
 
     with patch.object(app.macro_runtime, "get_backend", return_value=Mock(
             down=lambda _: False, listen=lambda _: ())):
-        panel.toggle_listener()
+        app.shortcuts.toggle()
         assert app.macro_runtime.bindings["middle"]["name"] == "Renamed smoke macro"
-        assert app.macro_runtime.enabled and editor.switch.get() == 1
-        assert "ON" in panel.listener.cget("text")
-        panel.toggle_listener()
+        assert app.macro_runtime.enabled and app.shortcuts.get() == 1
+        assert "Active in all apps" in app.listener_status.cget("text")
+        app.shortcuts.toggle()
 
     panel.menus[4]._dropdown_callback("Macro · Renamed smoke macro")
     assert profiles.load().buttons[4] == 5
@@ -145,11 +148,16 @@ def check_buttons(app, path):
 def check():
     mouse = Mouse()
     with (TemporaryDirectory() as folder, patch.object(driver, "_open_g5", return_value=mouse),
+          patch.object(main.SideButtons, "update"),
+          patch.object(main, "game_running", return_value=False),
+          patch("valorant.data_dir", return_value=Path(folder)),
+          patch.object(driver, "_open_collection", side_effect=AssertionError("Unexpected HID access")),
           patch.object(macros, "LIBRARY", Path(folder) / "macros.json")):
         path = Path(folder)/"user_profile.json"
         save, load = profiles.save, profiles.load
         with patch.object(profiles, "PROFILE", path), patch.object(profiles, "save", lambda cfg: save(cfg,path)), patch.object(profiles,"load", lambda: load(path)):
             app = main.App()
+            app.geometry("990x640")
             errors = []
             app.report_callback_exception = lambda *args: errors.append(args)
             def pump(condition):
@@ -161,29 +169,53 @@ def check():
             try:
                 pump(lambda: app.online)
                 assert "Stage 5" in app.status.cget("text")
-                with patch.object(driver, "probe", return_value=(driver.ALT_PID, 2)):
+                with patch.object(driver, "probe", return_value=(driver.ALT_PID, None)):
                     app.probe()
-                    pump(lambda: "Read-only" in app.status.cget("text"))
-                    assert not app.online and app.apply_btn.cget("state") == "disabled"
+                    pump(lambda: app.pid == driver.ALT_PID)
+                    assert app.online and app.apply_btn.cget("state") == "normal"
+                    app.tabs.set("Buttons")
+                    app.render("Buttons")
                     app.apply()
                     assert app.pending is None and not mouse.frames
+                    app.panel.select(8)
+                    with patch.object(driver, "apply_target") as write:
+                        app.apply()
+                        pump(lambda: app.pending is None)
+                        write.assert_called_once_with(app.cfg, 8)
+                    pump(lambda: app.checking is None)
                 app.probe()
-                pump(lambda: app.online)
+                pump(lambda: app.pid == driver.PID)
                 for tab in main.TABS:
                     app.tabs.set(tab)
                     app.render(tab)
                     app.update()
+                    if tab == "Macros":
+                        app.macro_panel.set_trigger("keyboard:ctrl+x")
+                        app.update()
+                        assert app.panel.notice.winfo_ismapped()
+                        assert app.panel.winfo_reqheight() <= app.panel.winfo_height()
+                        app.macro_panel.set_trigger("")
+                    assert app.panel.winfo_reqwidth() <= app.panel.winfo_width()
+                    assert app.panel.winfo_reqheight() <= app.panel.winfo_height()
+                    if tab == "Lighting":
+                        app.pick_palette("Sunset")
+                        app.update()
+                        assert app.cfg.mode == "Cycle Breathing"
+                        assert app.cfg.led_colors[0] == (255, 163, 67)
+                        assert profiles.load() == app.cfg
                     print(tab, app.panel.winfo_width(), app.panel.winfo_reqwidth(),
                           app.panel.winfo_reqheight(), flush=True)
                 panel = app.panel
-                panel.weapon.set("Stinger")
-                panel.update_preview()
-                assert panel.sight.cget("state") == "disabled"
-                panel.weapon.set("Vandal")
-                panel.update_preview()
-                app.open_preset(panel.item)
+                assert len(panel.rects) == 20
+                x,y,r,b = panel.rects["Outlaw"]
+                panel.grid_view.event_generate("<Button-1>", x=(x+r)//2, y=(y+b)//2)
+                panel.change("key", "F7")
                 app.update()
-                assert app.macro_panel.draft()["steps"][0] == {"action": "hold_left", "value": 256}
+                assert panel.times == [0, 364] and panel.settings.weapon == "Outlaw"
+                assert main.PracticeSettings().key == "F7"
+                app.tabs.set("Macros")
+                app.render("Macros")
+                app.update()
                 app.macro_panel.open_item(0)
                 check_macros(app, macros.LIBRARY)
                 check_buttons(app, macros.LIBRARY)
@@ -198,8 +230,7 @@ def check():
                 app.after(100, lambda: ticks.append(bool(app.pending)))
                 pump(lambda: app.pending is None)
                 assert ticks == [True] and tuple(mouse.frames) == driver.reports(app.cfg)
-                with patch.object(main.messagebox, "askokcancel", return_value=True):
-                    app.reset()
+                app.reset()
                 assert load(path) == driver.Config() and len(mouse.frames) == 753
                 mouse.connected = False
                 pump(lambda: not app.online)

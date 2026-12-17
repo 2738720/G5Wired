@@ -19,7 +19,7 @@
 
 I wanted to change the DPI, set the RGB and remap the side buttons on my G5 without keeping the stock software running in the background. So I captured what the Windows driver sends to the mouse over USB and built G5Wired around it.
 
-Set up the mouse, click **Apply to mouse** and close the app. If you use software macros, you can keep it running in the system tray. No account, ads, analytics or internet connection required.
+Set up the mouse, apply the settings you want and close the app. Keep G5Wired running for Windows macros or USB 1D01 side-click translation. No account, ads, analytics or internet connection required.
 
 ## Installation
 
@@ -32,36 +32,45 @@ Set up the mouse, click **Apply to mouse** and close the app. If you use softwar
 
 Both downloads include Python and all required libraries. The binaries are unsigned. SHA-256 checksums are included with each [release](https://github.com/2738720/G5Wired/releases/latest).
 
-**Supported mouse** • EWEADN G5 **Wired** (`USB\VID_30FA&PID_1140`). Wireless models and other hardware revisions haven't been tested.
+**Supported mouse** • EWEADN G5 **Wired** (`USB\VID_30FA&PID_1140`). Limited support is also available for matching USB 1D01 devices. Wireless models are untested.
 
 > [!IMPORTANT]
-> If your G5 reconnects as `30FA:1D01`, the matching INSTANT device is detected in read-only mode. The stage is inferred from the normal G5 report. Apply stays disabled because the alternate ID's write protocol is unverified.
+> On a matching `30FA:1D01`, **Apply** sends one button or one group at a time. Select a row in Buttons, choose DPI or polling in Performance, or send the entire lighting group including both color banks. Fire → Middle click survived a reconnect on one G5. The Ember palette also cycled on that mouse. Other writes are experimental and could disable the mouse. No onboard backup is available. The local profile does not track external changes.
 >
-> G5Wired reads the active DPI stage only. **Apply to mouse** writes the entire local profile, including button assignments and lighting. Check all tabs before applying, close the stock driver and keep the mouse plugged in until the transfer finishes. Opening the app and clicking Refresh won't write anything.
+> On `30FA:1D01` the live stage is unknown. Keep one copy of G5Wired open for Windows Back and Forward. **Buttons → Side clicks** controls translation of the G5's vendor reports. This works independently of Macro shortcuts. Games that require hardware input may ignore translated clicks. On `30FA:1140`, **Apply profile** writes the full captured template with your edits. This can overwrite manufacturer macro assignments and data, even if you only edited lighting. Check all tabs before applying, close the stock driver and keep the mouse plugged in until the transfer finishes. Opening the app and editing a local profile will not write to the mouse.
 
 ## Features
+
+- **Mouse Lab** shows click intervals and previews swipes. Hold Middle, move at least 80 pixels in one direction and release. Fire works if mapped to Middle. In Macros, choose a Middle swipe trigger, save and enable the listener. Each direction runs once on release. Middle and Fire share these shortcuts and the original Windows action still runs. Leave Mouse Lab to activate swipes.
+- **Lighting gradients** fill the six DPI and seven lighting colors. Ember spans deep red through yellow with no blue channel.
 
 - **6 DPI stages** with individual colors, selectable values from 200 to 12,800 DPI and the option to disable unused stages.
 - **Polling rate** with 125, 250, 500 and 1000 Hz options.
 - **RGB lighting** with Constant, DPI Breathing, Cycle Breathing, Neon, Ambilight, Response and LED Off. Adjust brightness, speed and individual colors.
 - **Button remapping** with an interactive mouse diagram. Use Identify button to check what Windows actually receives when you press a side button.
 - **Macro Manager** with keyboard shortcuts, mouse clicks, timed left-click holds, delays, dry runs and a 3-second test countdown. Choose Press once, Hold to repeat or Toggle.
-- **Valorant timing presets** for Vandal, Phantom, Bulldog, Spectre and Stinger. Preview the calculated hold, pause and cycle time before saving. [Timing calculations and limitations](app/README.md#valorant-timing-presets).
+- **[Valorant practice](app/README.md#valorant-practice)** has a one-click shop for 20 guns. Preview the rhythm inside G5Wired. Macro shortcuts pause while Valorant runs.
 
 <div align="center">
   <img src="docs/Performance.png" alt="Six configurable DPI stages and polling rate" width="760" />
 </div>
 
+### Does it save macros on the mouse?
+
+The [manufacturer’s upload code](protocol.md#buttons-and-macros) includes onboard macro storage. G5Wired 1.3.0 saves custom sequences on Windows. Assigning a macro in Buttons links it to a Windows shortcut. Applying a button writes its base action only on USB 1D01. It can replace a previous macro binding on that button.
+
+Keep your original manufacturer profiles and exports. G5Wired cannot read back, restore or upload custom onboard sequences. Avoid applying a full profile on USB 1140 if you need to preserve an onboard macro.
+
 ### A few things worth knowing
 
-- The background listener starts **OFF**. When enabled, shortcuts work globally and the original button action still goes through. Macros run in Windows and stop when you quit G5Wired.
-- Back up `user_profile.json` and `macros.json` before moving between builds. Close the app before copying them.
-- **Restore Factory Defaults** loads the first captured profile locally. It doesn't reset the firmware.
-- Some lighting effects and button assignments still need physical testing. Burst timings are estimates. [Riot prohibits unauthorized automation](https://www.riotgames.com/en/privacy-notice) and using gameplay macros can get your account banned.
+- The **Macro shortcuts** switch starts off. Shortcuts pause during Valorant and while the practice tab has focus. The original button action still goes through. Macros run in Windows and stop when you quit G5Wired.
+- Back up `user_profile.json`, `macros.json` and `valorant_profile.json` before moving between builds. Close the app before copying them.
+- **Reset profile** loads the first captured profile locally. It doesn't reset the firmware.
+- Some lighting effects and button assignments still need physical testing. Burst timings are estimates. [Riot prohibits unauthorized automation](https://www.riotgames.com/en/terms-of-service) and using gameplay macros can get your account banned.
 
 ## USB HID Protocol
 
-Each Apply sends **753 HID Feature reports**. The test suite compares every report byte for byte across three captured configurations. The repo includes just the G5 control transfers with relative timestamps and the configuration template, so you can run the tests without plugging in a mouse.
+A full USB 1140 Apply sends **753 HID Feature reports**. USB 1D01 uses smaller transfers for individual settings. The test suite compares every report byte for byte across three captured configurations. The repo includes just the G5 control transfers with relative timestamps and the configuration template, so you can run the tests without plugging in a mouse.
 
 [Protocol documentation](protocol.md) · [Verified USB captures](verified_capture.md) · [User guide](app/README.md)
 

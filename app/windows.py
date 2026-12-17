@@ -15,10 +15,11 @@ if "--smoke-test" in sys.argv:
         Path("smoke-error.log").write_text(traceback.format_exc(), encoding="utf8")
         sys.exit(1)
 else:
-    from tkinter import messagebox
+    from storage import data_dir
+    import traceback
     try:
         from main import App
         App().mainloop()
     except Exception as error:
-        messagebox.showerror("G5Wired startup failed", str(error))
+        (data_dir() / "startup-error.log").write_text(traceback.format_exc(), encoding="utf8")
         raise

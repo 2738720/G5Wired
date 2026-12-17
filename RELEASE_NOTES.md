@@ -1,3 +1,14 @@
+## G5Wired v1.3.0
+
+- The new sidebar keeps device status and Macro shortcuts visible across tabs.
+- Matching USB 1D01 devices can apply a single button, DPI settings, polling rate or lighting. Side clicks can translate Back and Forward in Windows while G5Wired runs.
+- Try the new color gradients, Mouse Lab and swipe shortcuts.
+- The Valorant practice tab previews 20 weapons. It sends no game input. G5Wired pauses software macros while it detects Valorant.
+
+**Existing onboard macros** • Custom macro playback in G5Wired still requires Windows and the app running. USB 1140 full-profile writes can overwrite manufacturer macro data. USB 1D01 button writes can replace a binding. There is no onboard backup or restore. Experimental writes could disable your mouse.
+
+**Upgrade** • Quit G5Wired from the tray and run [Setup](https://github.com/2738720/G5Wired/releases/download/v1.3.0/G5Wired-Setup-x64.exe) in the existing folder. For portable use, extract the [ZIP](https://github.com/2738720/G5Wired/releases/download/v1.3.0/G5Wired-Portable-x64.zip) to a new folder and copy over your profile, macros and practice settings. Windows x64 binaries are unsigned. Checksums are in SHA256SUMS.txt.
+
 ## G5Wired v1.0.1
 
 G5Wired now recognizes the alternate USB identity `30FA:1D01` observed on a G5 Wired. Matching devices show **USB 1D01 / Read-only** and an estimated DPI stage. Apply stays disabled because profile writes have only been verified on `30FA:1140`. This update does not change firmware, restore the USB ID or fix detection in EWEADN Hub.

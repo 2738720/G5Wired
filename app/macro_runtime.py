@@ -2,7 +2,7 @@
 from queue import Empty, SimpleQueue
 from threading import Event, Thread
 
-from macros import KEY_CODES, MODIFIERS, REPEAT_GAP_MS, chord
+from macros import KEY_CODES, MODIFIERS, REPEAT_GAP_MS, chord, swipe
 
 VK_NAMES = {code: name for name, code in KEY_CODES.items()}
 VK_NAMES.update({0x10: "shift", 0x11: "ctrl", 0x12: "alt", 0xA1: "shift",
@@ -33,7 +33,7 @@ class WindowsInput:
 
         def mouse_event(x, y, button, pressed, injected):
             if not injected and button.name in MOUSE_CODES.values():
-                emit("mouse", button.name, pressed)
+                emit("mouse", button.name, pressed, (x, y) if button.name == "middle" else None)
 
         return (self.keyboard.Listener(win32_event_filter=key_event),
                 self.mouse.Listener(on_click=mouse_event))
@@ -72,13 +72,18 @@ class Runtime:
         self.keys, self.buttons = set(), set()
         self.bindings = {}
         self.active = None
+        self.practice = False
+        self.pause_reason = ""
+        self.requested = False
+        self.swipe_start = None
 
     @property
     def enabled(self):
         return self.session is not None
 
     def enable(self):
-        if self.enabled:
+        self.requested = True
+        if self.enabled or self.pause_reason:
             return
         backend = self.get_backend()
         session = object()
@@ -100,10 +105,29 @@ class Runtime:
 
     def set_library(self, items):
         self.stop()
+        self.swipe_start = None
         self.bindings = {item["trigger"]: item for item in items if item["trigger"]}
 
+    def pause_for(self, reason):
+        if self.pause_reason == reason:
+            return
+        self.pause_reason = reason
+        if reason:
+            self._disconnect()
+        elif self.requested:
+            try:
+                self.enable()
+            except Exception:
+                self.disable()
+                raise
+
     def disable(self):
+        self.requested = False
+        self._disconnect()
+
+    def _disconnect(self):
         self.session = None
+        self.swipe_start = None
         self.stop()
         for listener in self.listeners:
             if listener.is_alive():
@@ -123,7 +147,7 @@ class Runtime:
     def poll(self):
         if self.enabled and not all(listener.is_alive() for listener in self.listeners):
             self.disable()
-            yield "Windows input listener stopped. Turn the listener on to retry."
+            yield "Shortcut detection stopped. Turn on Macro shortcuts to retry."
         # Bound the work done by each GUI tick during sustained input.
         for _ in range(128):
             try:
@@ -136,7 +160,7 @@ class Runtime:
             run, self.active = self.active, None
             yield run["status"]
 
-    def handle(self, kind, code, pressed):
+    def handle(self, kind, code, pressed, position=None):
         state = self.keys if kind == "key" else self.buttons
         if pressed == (code in state):
             return  # Ignore auto-repeat and duplicate transitions.
@@ -144,6 +168,21 @@ class Runtime:
             state.add(code)
         else:
             state.discard(code)
+        if self.practice and kind == "mouse":
+            self.swipe_start = None
+            if pressed:
+                return
+        if kind == "mouse" and code == "middle":
+            origin, self.swipe_start = self.swipe_start, None
+            if self.practice:
+                return
+            if pressed:
+                self.swipe_start = position
+            elif origin and position:
+                direction = swipe(origin, position)
+                shortcut = self.bindings.get(f"swipe:{direction}")
+                if shortcut:
+                    self.start(shortcut)
         key_names = {VK_NAMES[vk] for vk in self.keys}
         if not pressed:
             if self.active:
@@ -171,6 +210,8 @@ class Runtime:
                 self.start(item)
 
     def start(self, item, *, test=False):
+        if self.pause_reason:
+            return False
         if self.active:
             if self.active["worker"].is_alive():
                 return False

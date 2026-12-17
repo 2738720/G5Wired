@@ -2,21 +2,26 @@
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from queue import Empty
-from tkinter import colorchooser, messagebox
+from tkinter import colorchooser
+import tkinter as tk
 import customtkinter as c
 
 import driver
 import macros
 import profiles
 
-from button_panel import ACTIONS, BUTTON_NAMES, MACRO_BUTTONS, ButtonPanel
+from button_panel import BUTTON_NAMES, ButtonPanel
 from macro_panel import MacroPanel
 from macro_runtime import Runtime
 from macro_tray import Tray
-from valorant import ValorantPanel
+from studio import MouseLab, gradient, PALETTES
+from theme import RAIL, LINE, SELECT, Navigation
+from side_buttons import SideButtons
+from valorant import ValorantPanel, PracticeSettings
+from game_profile import game_running
 from theme import BG, CARD, FIELD, HOVER, TEXT, MUTED, MINT, WARN, label, button, menu
 
-TABS = ["Performance", "Lighting", "Buttons", "Macros", "Valorant"]
+TABS = ["Performance", "Lighting", "Buttons", "Mouse Lab", "Macros", "Valorant"]
 
 
 def hexc(rgb):
@@ -27,107 +32,155 @@ class App(c.CTk):
     def __init__(self):
         c.set_appearance_mode("dark")
         super().__init__(fg_color=BG)
-        self.title("G5 Wired  /  EWEADN")
-        self.geometry("900x670")
-        self.minsize(790, 535)
+        self.title("G5 Wired")
+        scale = self._get_window_scaling()
+        width = min(1120, int(self.winfo_screenwidth()/scale)-32)
+        height = min(740, int(self.winfo_screenheight()/scale)-90)
+        self.geometry(f"{width}x{height}")
+        self.minsize(min(width, 990), min(height, 640))
         self.pool = ThreadPoolExecutor(max_workers=1)
         self.pending = self.checking = None
         self.online = False
+        self.pid = None
         self.macro_runtime = Runtime()
+        self.practice_settings = PracticeSettings()
+        self.game = None
+        self.exit_pending = False
+        self.sides = SideButtons(self.macro_runtime)
         self.macro_panel = None
         self.tray = Tray()
         self.protocol("WM_DELETE_WINDOW", self.close)
         self.cfg = profiles.load()
         if not profiles.PROFILE.exists():
             profiles.save(self.cfg)
-        header = c.CTkFrame(self, fg_color="transparent")
-        header.pack(fill="x", padx=28, pady=(18, 12))
-        label(header, "G5", 28, MINT, True).pack(side="left")
-        label(header, "EWEADN Wired", 19, TEXT, True).pack(side="left", padx=12)
-        self.refresh = button(header, "Refresh", self.probe, 94)
-        self.refresh.pack(side="right")
-        self.status = label(header, "Checking device…", 14, MUTED)
-        self.status.pack(side="right", padx=16)
-        self.tabs = c.CTkSegmentedButton(self, values=TABS, command=self.render,
-            fg_color=FIELD, selected_color="#26665D", selected_hover_color="#307D70",
-            unselected_color=FIELD, unselected_hover_color=HOVER, height=40,
-            font=("Segoe UI", 15, "bold"), text_color=TEXT)
-        self.tabs.pack(fill="x", padx=28)
+        rail = c.CTkFrame(self, fg_color=RAIL, width=212, corner_radius=0)
+        rail.pack(side="left", fill="y")
+        rail.pack_propagate(False)
+        device = c.CTkFrame(rail, fg_color="transparent")
+        device.pack(fill="x", padx=20, pady=(25, 26))
+        c.CTkLabel(device, text="G5", width=44, height=44, corner_radius=12,
+            fg_color="#284666", text_color="#a7d4ff", font=("Segoe UI Semibold", 20)).pack(side="left", padx=(0, 12))
+        label(device, "EWEADN", 16, TEXT, True).pack(anchor="w")
+        label(device, "G5 Wired", 13, MUTED).pack(anchor="w")
+        self.tabs = Navigation(rail, TABS, self.render)
+        self.tabs.pack(fill="x", padx=10)
         self.tabs.set(TABS[0])
-        footer = c.CTkFrame(self, fg_color="transparent")
-        footer.pack(side="bottom", fill="x", padx=28, pady=(0, 18))
-        self.apply_btn = button(footer, "Apply to mouse", self.apply, 158, True)
+        for index, name in enumerate(TABS, 1):
+            self.bind(f"<Control-Key-{index}>", lambda _, name=name:self.tabs.activate(name, self.render))
+        label(rail, "G5 Wired    1.3.0", 12, MUTED).pack(side="bottom", anchor="w", padx=22, pady=(4, 15))
+        tray = button(rail, "Minimize to tray", self.minimize_to_tray)
+        tray.pack(side="bottom", padx=16, fill="x", pady=(8, 10))
+        self.listener_status = label(rail, "Off · Shortcuts paused", 12, MUTED)
+        self.listener_status.pack(side="bottom", anchor="w", padx=20)
+        self.shortcuts = c.CTkSwitch(rail, text="Macro shortcuts", command=self.toggle_shortcuts,
+            font=("Segoe UI Semibold", 14), text_color=TEXT, fg_color=FIELD, progress_color=MINT,
+            button_color="#151922", button_hover_color=BG, switch_width=37, switch_height=20)
+        self.shortcuts.pack(side="bottom", anchor="w", padx=19, pady=(10,0))
+        self.status = label(rail, "Checking device", 14, MUTED, True)
+        self.status.pack(side="bottom", anchor="w", padx=22, pady=(8, 2))
+        c.CTkFrame(rail, height=1, fg_color=LINE).pack(side="bottom", fill="x", padx=18)
+        self.sheet = c.CTkFrame(self, fg_color=BG, corner_radius=0)
+        self.sheet.pack(fill="both", expand=True, padx=28, pady=(22, 20))
+        header = c.CTkFrame(self.sheet, fg_color="transparent")
+        header.pack(fill="x", pady=(0, 18))
+        self.heading = label(header, "", 29, TEXT, True)
+        self.heading.pack(side="left")
+        self.footer = c.CTkFrame(self.sheet, fg_color="transparent")
+        self.apply_btn = button(self.footer, "Apply", self.apply, 158, True)
         self.apply_btn.pack(side="right")
         self.apply_btn.configure(state="disabled")
-        self.note = label(footer, "Local profile   /   Changes save automatically", 14, MUTED)
+        self.scope = menu(self.footer, ["DPI stages", "Polling rate"], "DPI stages",
+                          lambda _: self.update_action(), 143)
+        self.note = label(self.footer, "", 13, MUTED, wraplength=355, justify="left")
         self.note.pack(side="left")
-        self.body = c.CTkScrollableFrame(self, fg_color=CARD, corner_radius=14,
-                                        scrollbar_button_color=FIELD)
-        self.body.pack(fill="both", expand=True, padx=28, pady=16)
+        self.body = c.CTkFrame(self.sheet, fg_color=CARD, corner_radius=10, border_width=1, border_color=LINE)
+        self.body.pack(fill="both", expand=True)
+        self.reset_backup = None
+        self.check_game()
         self.render(TABS[0])
         self.probe()
         self.after(50, self.poll)
+        self.after(300, self.style_window)
         self.after(2500, self.tick)
 
+    def style_window(self):
+        import ctypes as ct
+        import sys
+        icon = driver.ROOT / "G5Wired.ico" if getattr(sys, "frozen", False) else driver.ROOT / "build" / "G5Wired.ico"
+        if icon.exists():
+            self.iconbitmap(str(icon))
+        if not hasattr(ct, "windll"):
+            return
+        handle = ct.c_void_p(ct.windll.user32.GetParent(self.winfo_id()))
+        # Windows 11 caption, rounded frame and border. Older systems ignore these.
+        for attr, value in ((20,1),(33,2),(35,0x231c19),(34,0x473e3b)):
+            ct.windll.dwmapi.DwmSetWindowAttribute(handle,attr,ct.byref(ct.c_uint(value)),4)
+
     def render(self, tab):
+        self.update_pause()
+        self.macro_runtime.practice = tab == "Mouse Lab"
+        self.sync_shortcuts()
+        if self.macro_runtime.practice:
+            self.macro_runtime.stop()
+        self.macro_runtime.swipe_start = None
         for widget in self.body.winfo_children():
             if widget is self.macro_panel:
                 widget.pack_forget()
             else:
                 widget.destroy()
-        self.body._parent_canvas.yview_moveto(0)
-        if tab in ("Macros", "Valorant"):
-            self.apply_btn.pack_forget()
-            self.note.pack_forget()
-            if self.macro_panel is None:
-                self.macro_panel = MacroPanel(self.body, self.macro_runtime, self.minimize_to_tray)
-            self.panel = (ValorantPanel(self.body, self.open_preset, self.trigger_hint)
-                          if tab == "Valorant" and hasattr(self.macro_panel, "library")
-                          else self.macro_panel)
-            self.panel.pack(fill="x", padx=20, pady=12)
+        self.heading.configure(text=tab)
+        self.note.configure(text="", text_color=MUTED)
+        self.footer.pack_forget()
+        if tab in ("Macros", "Valorant", "Mouse Lab"):
+            if tab == "Mouse Lab":
+                self.panel = MouseLab(self.body, self)
+                self.panel.pack(fill="both", expand=True, padx=20, pady=16)
+                return
+            if tab == "Valorant":
+                self.panel = ValorantPanel(self.body, self.practice_settings)
+                self.panel.show_status(self.game)
+            else:
+                if self.macro_panel is None:
+                    self.macro_panel = MacroPanel(self.body, self.macro_runtime, self.minimize_to_tray)
+                self.panel = self.macro_panel
+            self.panel.pack(fill="both", expand=True, padx=20, pady=16)
             return
-        self.apply_btn.pack(side="right")
-        self.note.pack(side="left")
+        self.footer.pack(side="bottom", fill="x", before=self.body, pady=(16,0))
+        self.update_action()
         if tab == "Buttons":
             self.panel = ButtonPanel(self.body, self)
-            self.panel.pack(fill="x", padx=20, pady=12)
+            self.panel.pack(fill="both", expand=True, padx=20, pady=16)
             return
         self.panel = c.CTkFrame(self.body, fg_color="transparent")
-        self.panel.pack(fill="x", padx=20, pady=12)
+        self.panel.pack(fill="both", expand=True, padx=20, pady=16)
         (self.performance, self.lighting)[TABS.index(tab)]()
 
-    def trigger_hint(self, trigger):
-        if not trigger:
-            return "Save, then assign the preset to a mouse button in Buttons."
-        occupied = self.macro_runtime.bindings.get(trigger)
-        if occupied:
-            return f"Already used by {occupied['name']}. This draft will open unbound."
-        for index, (code, name) in MACRO_BUTTONS.items():
-            if name == trigger:
-                action = self.cfg.buttons[index]
-                if action is None:
-                    action = dict(driver.segments(driver.Config()))[7][1 + index] & 31
-                if action != code:
-                    return (f"{BUTTON_NAMES[index]} is set to {ACTIONS.get(action, 'Special')}. "
-                            f"After saving, select this macro for {BUTTON_NAMES[index]} in Buttons "
-                            "and apply to mouse.")
-        return "Save in Macros. The background listener works globally and the original button action still runs."
+    def check_game(self):
+        try:
+            found = game_running()
+            # Allow one missing sample while the launcher hands off to the game.
+            self.exit_pending = self.game is True and not found and not self.exit_pending
+            self.game = found or self.exit_pending
+        except OSError:
+            self.game = None
+            self.exit_pending = False
+        if isinstance(getattr(self, "panel", None), ValorantPanel):
+            self.panel.show_status(self.game)
+        self.update_pause()
+        self.after(500, self.check_game)
 
-    def open_preset(self, item):
-        editor = self.macro_panel
-        if not editor.may_discard():
-            return
-        item["name"] = editor.unique_name(item["name"])
-        occupied = self.macro_runtime.bindings.get(item["trigger"])
-        if occupied:
-            item["trigger"] = ""
-        self.tabs.set("Macros")
-        self.render("Macros")
-        editor.open_item(None, item)
-        if occupied:
-            editor.report(f"Already assigned to {occupied['name']}. Choose a free trigger before saving.", True)
-        else:
-            editor.report("Unsaved preset. Save to add it to the library. Triggers work globally when enabled.")
+    def update_pause(self):
+        reason = ""
+        if self.game is None:
+            reason = "Paused · Game check failed"
+        elif self.game:
+            reason = "Paused · Valorant running"
+        elif self.tabs.get() == "Valorant" and self.tk.call("focus", "-displayof", self._w):
+            reason = "Paused · Timing preview"
+        try:
+            self.macro_runtime.pause_for(reason)
+        except Exception:
+            self.listener_status.configure(text="Could not resume shortcuts", text_color=WARN)
 
     def minimize_to_tray(self):
         if self.tray.ready:
@@ -136,17 +189,48 @@ class App(c.CTk):
         try:
             self.tray.start()
         except Exception as error:
-            self.macro_panel.report(f"Could not open the system tray. {error}", True)
+            self.listener_status.configure(text="Tray unavailable")
+
+    def toggle_shortcuts(self):
+        runtime = self.macro_runtime
+        try:
+            if self.shortcuts.get():
+                runtime.set_library(macros.load())
+                runtime.enable()
+            else:
+                runtime.disable()
+        except Exception as error:
+            runtime.disable()
+            self.shortcuts.deselect()
+            self.listener_status.configure(text="Could not start shortcuts", text_color=WARN)
+            if isinstance(self.panel, (ButtonPanel, MacroPanel)):
+                self.panel.report(str(error), True)
+            return
+        self.sync_shortcuts()
+
+    def sync_shortcuts(self):
+        runtime = self.macro_runtime
+        if bool(self.shortcuts.get()) != runtime.requested:
+            (self.shortcuts.select if runtime.requested else self.shortcuts.deselect)()
+        status = "Off · Shortcuts paused"
+        if runtime.pause_reason:
+            status = runtime.pause_reason
+        elif runtime.enabled:
+            status = ("Mouse shortcuts paused" if runtime.practice else
+                      "Playing macro" if runtime.active else "On · Active in all apps")
+        if self.listener_status.cget("text") != status:
+            self.listener_status.configure(text=status, text_color=MINT if runtime.enabled else MUTED)
 
     def poll_macros(self):
+        self.update_pause()
+
         for message in self.macro_runtime.poll():
             if self.macro_panel is not None:
-                self.macro_panel.sync_switch()
                 self.macro_panel.report(message)
             if isinstance(self.panel, ButtonPanel):
-                self.panel.sync_listener()
                 if not self.macro_runtime.enabled:
                     self.panel.report(message)
+        self.sync_shortcuts()
         while True:
             try:
                 action, detail = self.tray.events.get_nowait()
@@ -166,7 +250,7 @@ class App(c.CTk):
                     return True
             else:
                 self.tray.icon = None
-                self.macro_panel.report(f"Could not open the system tray. {detail}", True)
+                self.listener_status.configure(text="Tray unavailable")
 
     def row(self, pad=5):
         row = c.CTkFrame(self.panel, fg_color="transparent")
@@ -178,11 +262,16 @@ class App(c.CTk):
         try:
             profiles.save(updated)
         except (OSError, ValueError) as error:
-            messagebox.showerror("Could not save profile", str(error), parent=self)
             self.render(self.tabs.get())
+            self.note.configure(text=str(error), text_color=WARN)
             return
         self.cfg = updated
-        self.note.configure(text="Saved locally   /   Apply to update the mouse", text_color=MUTED)
+        if "hz" in values:
+            self.scope.set("Polling rate")
+        elif {"stages","active","enabled"}.intersection(values):
+            self.scope.set("DPI stages")
+        self.update_action()
+        self.note.configure(text="Saved locally", text_color=MUTED)
         if redraw:
             self.render(self.tabs.get())
 
@@ -193,67 +282,120 @@ class App(c.CTk):
 
     def performance(self):
         cfg = self.cfg
-        row = self.row()
-        label(row, "DPI stages", 20, TEXT, True).pack(side="left")
-        menu(row, driver.RATES, cfg.hz, lambda v: self.change(hz=v), 104).pack(side="right")
-        label(row, "Polling rate (Hz)", 14, MUTED).pack(side="right", padx=14)
-        label(self.panel, "Choose the stage to activate on Apply. The header shows the live stage.",
-              14, MUTED).pack(anchor="w", pady=(0, 7))
+        row = self.row(4)
+        label(row, "Polling rate", 16, TEXT, True).pack(side="left")
+        rates = c.CTkSegmentedButton(row, values=[f"{hz} Hz" for hz in driver.RATES],
+            height=34, width=368, dynamic_resizing=False, corner_radius=7, fg_color=BG,
+            unselected_color=BG, selected_color=SELECT, selected_hover_color=SELECT,
+            unselected_hover_color=HOVER, font=("Segoe UI",14),
+            command=lambda value: self.change(hz=int(value.split()[0])))
+        rates.set(f"{cfg.hz} Hz")
+        rates.pack(side="right")
+        c.CTkFrame(self.panel, height=1, fg_color=LINE).pack(fill="x", pady=15)
+        row = self.row(0)
+        label(row, "DPI stages", 18, TEXT, True).pack(side="left")
+        self.selection = label(row, f"{cfg.stages[cfg.active]:,} DPI selected", 14, MINT, True)
+        self.selection.pack(side="right")
+        grid = c.CTkFrame(self.panel, fg_color="transparent")
+        grid.pack(fill="both", expand=True, pady=(12,0))
+        for col in range(3):
+            grid.columnconfigure(col, weight=1, uniform="col")
+        for r in range(2):
+            grid.rowconfigure(r, weight=1, uniform="row")
         colors, _ = profiles.palette(cfg)
-        active = c.IntVar(self, value=cfg.active)
+        chosen = c.IntVar(self, value=cfg.active)
         for i, dpi in enumerate(cfg.stages):
-            selected = i == cfg.active
-            row = c.CTkFrame(self.panel, fg_color="#203835" if selected else "#202733",
-                             corner_radius=10)
-            row.pack(fill="x", pady=3)
-            label(row, "●", 20, hexc(colors[i])).pack(side="left", padx=(18, 10))
-            label(row, f"Stage {i+1}", 15, TEXT, True, width=90).pack(side="left")
-            menu(row, driver.DPI, dpi, lambda v, i=i: self.slot("stages", i, v),
-                 130).pack(side="left", padx=12, pady=9)
-            label(row, "DPI", 13, MUTED).pack(side="left")
-            radio = c.CTkRadioButton(row, text="Active", variable=active, value=i,
-                fg_color=MINT, hover_color=MINT, border_color=MUTED, width=92,
-                command=lambda i=i: self.change(True, active=i, enabled=self.cfg.enabled | 1 << i))
-            radio.pack(side="right", padx=18)
-            check = c.CTkCheckBox(row, text="Enabled", width=120, fg_color=MINT,
-                hover_color="#42B498", checkmark_color=BG, checkbox_width=20, checkbox_height=20,
-                command=lambda i=i: self.change(True, enabled=self.cfg.enabled ^ (1 << i)))
-            if cfg.enabled & (1 << i):
-                check.select()
-            if selected:
-                check.configure(state="disabled")
-            check.pack(side="right", padx=16)
-        label(self.panel, "Select another active stage before disabling the current one.",
-              13, MUTED).pack(anchor="w", pady=(7, 0))
+            active = i == cfg.active
+            enabled = cfg.enabled & (1<<i)
+            bg = "#293a4e" if active else "#30333b"
+            box = c.CTkFrame(grid, corner_radius=9, fg_color=bg,
+                border_color=MINT if active else "#41454f", border_width=1, width=190, height=152)
+            box.grid(row=i//3, column=i%3, sticky="nsew", padx=(0 if i%3==0 else 6,0 if i%3==2 else 6),
+                     pady=(0,6) if i<3 else (6,0))
+            line = c.CTkFrame(box, fg_color="transparent")
+            line.pack(fill="x", padx=14, pady=(12,6))
+            radio = c.CTkRadioButton(line, text=f"Stage {i+1}", variable=chosen, value=i,
+                width=90, radiobutton_width=18, radiobutton_height=18, border_width_checked=5,
+                border_width_unchecked=1, fg_color=MINT, hover_color=MINT, border_color=MUTED,
+                text_color=TEXT if enabled else MUTED, font=("Segoe UI Semibold",14),
+                command=lambda i=i:self.change(True,active=i,enabled=self.cfg.enabled | 1<<i))
+            radio.pack(side="left")
+            toggle = c.CTkSwitch(line, text="", width=40, switch_width=36, switch_height=19,
+                fg_color="#535966", progress_color=MINT, button_color=BG, button_hover_color=FIELD,
+                command=lambda i=i: self.change(True, enabled=self.cfg.enabled ^ (1<<i)))
+            if enabled:
+                toggle.select()
+            if active:
+                toggle.configure(state="disabled")
+            toggle.pack(side="right")
+            line = c.CTkFrame(box, fg_color="transparent")
+            line.pack(fill="x", padx=14, expand=True)
+            control = menu(line, driver.DPI, dpi, lambda v, i=i:self.slot("stages",i,v,True), 100)
+            control.configure(font=("Segoe UI Semibold",23), height=38, fg_color=bg, button_color=bg)
+            control.pack(side="left",expand=True,fill="x")
+            label(line, "DPI", 13, MUTED).pack(side="right",padx=(4,0))
+            levels = tuple(driver.DPI)
+            slider = c.CTkSlider(box, from_=0, to=len(levels)-1, number_of_steps=len(levels)-1,
+                width=125, height=18, button_length=2, button_corner_radius=10,
+                fg_color="#515560", button_color=hexc(colors[i]), button_hover_color=TEXT,
+                progress_color=hexc(colors[i]),
+                command=lambda v,i=i,control=control:self.adjust_dpi(i, levels[round(v)], control))
+            slider.set(levels.index(dpi))
+            slider.pack(fill="x",padx=15,pady=(9,16))
+
+    def adjust_dpi(self, i, value, control):
+        if value != self.cfg.stages[i]:
+            control.set(str(value))
+            self.slot("stages", i, value)
+            if i == self.cfg.active:
+                self.selection.configure(text=f"{self.cfg.stages[i]:,} DPI selected")
 
     def lighting(self):
         cfg = self.cfg
-        row = self.row()
-        for name, field, choices, width in (("Mode", "mode", driver.MODES, 190),
-                ("Speed", "speed", range(1, 7), 90), ("Brightness", "brightness", range(1, 8), 90)):
-            label(row, name, 14, MUTED).pack(side="left", padx=(0, 8))
-            menu(row, choices, getattr(cfg, field), lambda v, k=field: self.change(**{k:v}),
-                 width).pack(side="left", padx=(0, 18))
-        label(self.panel, "Brightness dims all color-based modes by scaling RGB colors.",
-              13, MUTED).pack(anchor="w")
-        for field, title, colors in zip(("dpi_colors", "led_colors"),
-                ("DPI stage colors", "LED colors"), profiles.palette(cfg)):
-            label(self.panel, title, 18, TEXT, True).pack(anchor="w", pady=(18, 5))
-            row = self.row()
+        row = self.row(0)
+        for name, field, choices, width in (("Effect", "mode", driver.MODES, 182),
+                ("Speed", "speed", range(1, 7), 88), ("Brightness", "brightness", range(1, 8), 88)):
+            label(row, name, 14, TEXT, True).pack(side="left", padx=(0,8))
+            menu(row, choices, getattr(cfg, field), lambda v,k=field:self.change(True, **{k:v}),
+                 width).pack(side="left", padx=(0,18))
+        c.CTkFrame(self.panel, height=1, fg_color=LINE).pack(fill="x", pady=14)
+        label(self.panel, "Palettes", 18, TEXT, True).pack(anchor="w")
+        row = self.row(6)
+        for i,name in enumerate(PALETTES):
+            row.columnconfigure(i,weight=1,uniform="p")
+            selected = cfg.mode=="Cycle Breathing" and cfg.led_colors == gradient(name,7)
+            palette = c.CTkFrame(row,fg_color=FIELD,corner_radius=7,border_width=1,
+                                 border_color=MINT if selected else HOVER)
+            palette.grid(row=0,column=i,sticky="ew",padx=(0 if not i else 6,0 if i==3 else 6))
+            strip = tk.Canvas(palette, height=32, width=90, highlightthickness=0,bg=FIELD,cursor="hand2")
+            strip.pack(fill="x", padx=8,pady=(8,2))
+            def draw(e, name=name):
+                e.widget.delete("all")
+                for x,col in enumerate(gradient(name,max(2,e.width))):
+                    e.widget.create_line(x,0,x,e.height,fill=hexc(col))
+            strip.bind("<Configure>",draw)
+            strip.bind("<Button-1>",lambda e,n=name:self.pick_palette(n))
+            ctl=button(palette,name,lambda n=name:self.pick_palette(n),width=80)
+            ctl.configure(border_width=0, height=27, text_color=MINT if selected else TEXT)
+            ctl.pack(fill="x",padx=3,pady=(0,3))
+        for field, title, colors, previews in zip(("led_colors", "dpi_colors"),
+                ("Cycle colors", "DPI colors"), reversed(profiles.palette(cfg)), reversed(profiles.palette(cfg,preview=True))):
+            label(self.panel, title, 16, TEXT, True).pack(anchor="w",pady=(10,4))
+            row = self.row(0)
+            row.pack_configure(expand=True,fill="both")
+            row.rowconfigure(0,weight=1)
             for i, rgb in enumerate(colors):
-                box = c.CTkFrame(row, fg_color="transparent")
-                box.pack(side="left", fill="x", expand=True, padx=4)
-                color = hexc(rgb)
-                swatch = c.CTkButton(box, text=str(i+1), width=78, height=54, fg_color=color,
-                    hover=False, font=("Segoe UI", 17, "bold"),
-                    text_color=BG if sum(a*b for a,b in zip(rgb,(299,587,114))) > 145000 else "#FFFFFF",
-                    command=lambda k=field, n=i, v=color: self.pick(k, n, v))
-                swatch.pack(fill="x")
-                label(box, color, 13, MUTED).pack()
-        label(self.panel, "Click a color to edit it. Constant mode follows the active DPI stage.",
-              14, MUTED).pack(anchor="w", pady=(15, 0))
-        label(self.panel, "The mouse stores 16 levels per channel. Effects may use different controls.",
-              13, MUTED).pack(anchor="w")
+                row.columnconfigure(i,weight=1,uniform="swatch")
+                preview = previews[i]
+                swatch = c.CTkButton(row, text=str(i+1), width=64, height=46, fg_color=hexc(preview),
+                    hover=False, corner_radius=7, font=("Segoe UI Semibold", 15),
+                    text_color=BG if sum(a*b for a,b in zip(preview,(299,587,114))) > 145000 else "#FFFFFF",
+                    command=lambda k=field,n=i,v=hexc(rgb):self.pick(k,n,v))
+                swatch.grid(row=0,column=i,sticky="nsew",padx=(0 if i==0 else 4,0 if i==len(colors)-1 else 4))
+
+    def pick_palette(self, name):
+        self.change(True, mode="Cycle Breathing", dpi_colors=gradient(name, 6),
+                    led_colors=gradient(name, 7))
 
     def pick(self, field, i, color):
         rgb, _ = colorchooser.askcolor(color=color, parent=self, title=f"Choose color {i+1}")
@@ -281,17 +423,35 @@ class App(c.CTk):
                 self.cfg = previous
             raise
         if self.cfg != previous:
-            self.note.configure(text="Saved locally   /   Apply to update the mouse", text_color=MUTED)
+            self.note.configure(text="Macro saved", text_color=MUTED)
         self.macro_runtime.set_library(saved)
         if self.macro_panel is not None:
             self.macro_panel.sync_triggers(saved)
         return saved
 
     def reset(self):
-        if messagebox.askokcancel("Restore Factory Defaults",
-                "Replace the local profile with Burst 1 defaults? Click Apply afterward to update the mouse.",
-                parent=self):
+        if self.reset_backup is None:
+            self.reset_backup = self.cfg
             self.change(True, **vars(driver.Config()))
+        else:
+            previous, self.reset_backup = self.reset_backup, None
+            self.change(True, **vars(previous))
+
+    def update_action(self):
+        if self.pending:
+            return
+        tab = self.tabs.get()
+        scoped = self.pid == driver.ALT_PID
+        if scoped and tab == "Performance":
+            if not self.scope.winfo_manager():
+                self.scope.pack(side="right", padx=(0,10))
+        else:
+            self.scope.pack_forget()
+        text = "Apply profile"
+        if scoped:
+            text = {"Buttons":"Apply button", "Lighting":"Apply lighting",
+                    "Performance":"Apply DPI" if self.scope.get()=="DPI stages" else "Apply polling"}.get(tab, "Apply")
+        self.apply_btn.configure(text=text, state="normal" if self.online else "disabled")
 
     def tick(self):
         self.probe()
@@ -302,16 +462,27 @@ class App(c.CTk):
             self.checking = self.pool.submit(driver.probe)
 
     def apply(self):
-        if self.pending or not self.online:
+        if self.pending or not self.online or self.tabs.get() not in TABS[:3]:
             return
-        if self.cfg.buttons[0] not in (None, 1) and 1 not in self.cfg.buttons:
-            if not messagebox.askyesno("No left click assigned",
-                    "This profile has no left click. Apply it anyway?", parent=self):
-                return
         self.snapshot = self.cfg
+        self.sent = "Profile"
+        task = (driver.apply, self.snapshot)
+        if self.pid == driver.ALT_PID:
+            tab = self.tabs.get()
+            if tab == "Buttons":
+                target = self.panel.selected
+                if target is None:
+                    self.note.configure(text="Select a button to apply", text_color=MUTED)
+                    return
+            else:
+                target = "Lighting" if tab == "Lighting" else ("DPI" if self.scope.get()=="DPI stages" else "Polling")
+            task = (driver.apply_target, self.snapshot, target)
+            self.sent = BUTTON_NAMES[target] if isinstance(target, int) else target
+        elif self.cfg.buttons[0] not in (None, 1) and 1 not in self.cfg.buttons:
+            self.note.configure(text="Assign a left click first", text_color=WARN)
+            return
         self.apply_btn.configure(state="disabled", text="Applying...")
-        self.refresh.configure(state="disabled")
-        self.pending = self.pool.submit(driver.apply, self.snapshot)
+        self.pending = self.pool.submit(*task)
 
     def poll(self):
         if self.poll_macros():
@@ -319,28 +490,31 @@ class App(c.CTk):
         if self.checking and self.checking.done():
             try:
                 pid, stage = self.checking.result()
-                self.online = pid == driver.PID
-                mode = "Connected" if self.online else f"USB {pid:04X}    /    Read-only"
-                self.status.configure(text=f"●   {mode}    /    Stage {stage+1}",
-                                      text_color=MINT if self.online else WARN)
+                self.pid = pid
+                self.online = True
+                mode = f"Connected · Stage {stage+1}" if pid == driver.PID else "Connected"
+                self.status.configure(text=f"●  {mode}", text_color=MINT)
             except Exception as error:
                 self.online = False
+                self.pid = None
                 self.status.configure(text="●   Disconnected" if isinstance(error, OSError)
-                                      else "●   HID unavailable", text_color=WARN)
+                                      else "●   HID unavailable", text_color=MUTED)
             self.checking = None
-            if not self.pending:
-                self.apply_btn.configure(state="normal" if self.online else "disabled")
+            self.sides.update(self.pid)
+            if isinstance(self.panel, ButtonPanel):
+                self.panel.sync_sides()
+            self.update_action()
         if self.pending and self.pending.done():
             result, self.pending = self.pending, None
-            self.apply_btn.configure(text="Apply to mouse")
-            self.refresh.configure(state="normal")
+            self.update_action()
             try:
                 result.result()
-                text = "Profile sent" if self.snapshot == self.cfg else "Profile sent   /   Newer edits saved locally"
+                text = f"{self.sent} sent"
+                if self.snapshot != self.cfg:
+                    text += "   /   Newer edits saved locally"
                 self.note.configure(text=text, text_color=MINT)
             except Exception as error:
-                self.note.configure(text="Apply failed   /   Check the connection", text_color=WARN)
-                messagebox.showerror("Apply failed", str(error), parent=self)
+                self.note.configure(text=str(error), text_color=WARN)
             self.probe()
         self.after(60, self.poll)
 
@@ -349,6 +523,7 @@ class App(c.CTk):
             self.note.configure(text="Waiting for Apply to finish…", text_color=WARN)
             self.after(150, self.close)
             return
+        self.sides.close()
         self.macro_runtime.close()
         self.tray.close()
         self.pool.shutdown(wait=False, cancel_futures=True)
@@ -356,8 +531,4 @@ class App(c.CTk):
 
 
 if __name__ == "__main__":
-    try:
-        App().mainloop()
-    except Exception as error:
-        messagebox.showerror("G5 Wired startup failed", str(error))
-        raise
+    App().mainloop()

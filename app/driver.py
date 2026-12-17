@@ -131,8 +131,12 @@ def segments(config: Config):
 
 
 def reports(config: Config):
+    return _frames(segments(config))
+
+
+def _frames(blocks):
     frames = []
-    for base, data in segments(config):
+    for base, data in blocks:
         last = len(data) - 1
         for index, value in enumerate(data):
             frames.append(pack("<BBBBHBB", 7, 0x18, 3, index, base, value, last))
@@ -209,12 +213,73 @@ class NoG5(OSError):
 
 
 def probe():
-    """Return the observed PID and stage without enabling alternate-ID writes."""
+    """Return the observed PID and stage without writing."""
     try:
         return PID, read_stage()
     except NoG5:
         device = _open_collection(ALT_PID)
-        return ALT_PID, _read_and_close(device)
+        try:
+            check_target_status(bytes(device.get_feature_report(7, 32)))
+            return ALT_PID, None
+        finally:
+            device.close()
+
+
+def target_blocks(config, target):
+    """Encode only the selected fields. No header, secondary banks or trailer."""
+    image = {base+i: v for base, data in segments(config) for i, v in enumerate(data)}
+    if type(target) is int and 0 <= target < 9:
+        if target == 0 and config.buttons[0] not in (None, 1):
+            raise ValueError("Keep the primary left click assigned on USB 1D01.")
+        ranges = [(8 + target, 1)]
+    elif target == "DPI":
+        ranges = [(0x13, 1), (0x15, 5)]
+    elif target == "Polling":
+        ranges = [(0x1e, 1)]
+    elif target == "Lighting":
+        # DevDock 472EBD..472F00 packs seven palette enables into bits
+        # 0..6 of 1D (46D652..46D683). Keep the captured high bit.
+        # Sending the colors alone leaves the previous loop mask active.
+        mode_len = 2 if config.mode == "Cycle Breathing" else 1
+        if mode_len == 2:
+            image[0x1d] |= 0x7f
+        ranges = [(0x1c, mode_len), (0x20, 18), (0x3e, 2)]
+    else:
+        raise ValueError("Choose a single button or settings group.")
+    return tuple((addr, bytes(image[i] for i in range(addr, addr+size)))
+                 for addr, size in ranges)
+
+
+def check_target_status(status):
+    # Byte 1 is runtime state (00 and 25 observed on the same mouse).
+    # Byte 9 cycles through 0..6 even without DPI edits on this 1D01.
+    # The firmware word and trailing device marker are stable.
+    if (len(status) != 32 or status[0] != 7 or status[2:4] != bytes.fromhex("60 09")
+            or status[9] > 6 or status[15:19] != bytes.fromhex("08 20 5a a5")):
+        raise OSError("Unexpected USB 1D01 status. No data sent.")
+
+
+def apply_target(config, target):
+    """Experimental 1D01 operation. Never fall back to a full profile."""
+    frames = _frames(target_blocks(config, target))
+    device = _open_collection(ALT_PID)
+    try:
+        status = bytes(device.get_feature_report(7, 32))
+        check_target_status(status)
+        for i, frame in enumerate(frames):
+            if device.send_feature_report(frame) != 8:
+                raise OSError(f"Transfer stopped at report {i+1}. Settings may be incomplete.")
+            if i+1 < len(frames):
+                pair = frame[2], frames[i+1][2]
+                sleep({(3, 3): .000123, (3, 9): .012, (9, 0): .016,
+                       (0, 3): .00025, (0, 16): .00025, (16, 0): .016}[pair])
+        sleep(.35)
+        check = bytes(device.get_feature_report(7, 16))
+        if (len(check) != 16 or check[0] != 7 or check[2:4] != status[2:4]
+                or check[9] > 6):
+            raise OSError("Data sent, but the mouse did not return a valid status.")
+    finally:
+        device.close()
 
 
 def read_stage():
@@ -237,13 +302,13 @@ def _open_g5(*, show_path=False):
     return _open_collection(PID, show_path=show_path)
 
 
-def _open_collection(pid, *, show_path=False):
+def _open_collection(pid, *, show_path=False, page=0xFF01):
     """Deferred hidapi binding. No enumeration on import or during dry runs."""
     import hid
 
     matches = [row for row in hid.enumerate(VID, pid)
                if (row["vendor_id"], row["product_id"], row["interface_number"],
-                   row["usage_page"], row["usage"]) == (VID, pid, 1, 0xFF01, 1)]
+                   row["usage_page"], row["usage"]) == (VID, pid, 1, page, 1)]
     if pid == ALT_PID:
         matches = [row for row in matches if row.get("manufacturer_string") == "INSTANT"
                    and (row.get("product_string") or "").strip() == "USB GAMING MOUSE"

@@ -18,7 +18,7 @@ ACTIONS = {0: "Disabled", 1: "Left click", 2: "Middle click", 3: "Right click",
            8: "Double click", 9: "Fire", 11: "DPI up", 12: "DPI down",
            16: "Toggle LEDs", 20: "Fn", 21: "Cycle lighting",
            23: "Profile 1", 24: "Profile 2", 25: "Profile 3", 26: "Profile 4"}
-MACRO_BUTTONS = {1: (2, "middle"), 3: (4, "x1"), 4: (5, "x2")}
+MACRO_BUTTONS = {1: (2, "middle"), 3: (4, "x1"), 4: (5, "x2"), 8: (2, "middle")}
 REMOVE_MACRO = "Remove macro binding"
 WINDOWS_BUTTONS = ((0x01, "Left", 72), (0x04, "Middle", 80), (0x02, "Right", 72),
                    (0x05, "Back / XButton1", 130), (0x06, "Forward / XButton2", 150))
@@ -26,7 +26,7 @@ WINDOWS_BUTTONS = ((0x01, "Left", 72), (0x04, "Middle", 80), (0x02, "Right", 72)
 
 class MouseDiagram(tk.Canvas):
     def __init__(self, parent, select):
-        super().__init__(parent, width=226, height=291, bg=BG, highlightthickness=0)
+        super().__init__(parent, width=226, height=278, bg=CARD, highlightthickness=0)
         shell = (113, 18, 149, 20, 172, 40, 178, 72, 174, 127, 181, 189,
                  172, 235, 153, 252, 113, 259, 75, 252, 54, 235, 45, 197,
                  52, 129, 48, 72, 55, 39, 76, 22)
@@ -46,9 +46,7 @@ class MouseDiagram(tk.Canvas):
             self.create_rectangle(coords, fill=FIELD, outline="#53667E")
         self.create_text(113, 191, text="G5", fill="#6A7D95", font=("Segoe UI", 22, "bold"))
         self.create_line(72, 219, 83, 235, 113, 240, 143, 235, 155, 219,
-                         smooth=True, fill="#26665D", width=2)
-        self.create_text(113, 280, text="7 · Hidden in vendor layout", fill=MUTED,
-                         font=("Segoe UI", 10))
+                         smooth=True, fill="#344d67", width=2)
 
         callouts = ((21, 49, 80, 63), (113, 16, 113, 55), (205, 49, 146, 63),
                     (21, 176, 51, 168), (21, 137, 51, 138), (205, 143, 120, 133),
@@ -131,14 +129,13 @@ class ButtonPanel(c.CTkFrame):
         self.app = app
         self.selected = None
         self.items = []
-        self.rows, self.menus, self.badges = [], [], []
+        self.rows, self.menus, self.hints = [], [], {}
         self.baseline = tuple(byte & 31 for byte in dict(driver.segments(driver.Config()))[7][1:10])
 
-        label(self, "Button assignments", 20, TEXT, True).pack(anchor="w")
         layout = c.CTkFrame(self, fg_color="transparent")
-        layout.pack(fill="x", pady=(8, 6))
+        layout.pack(fill="both", expand=True, pady=(0, 8))
         self.diagram = MouseDiagram(layout, self.select)
-        self.diagram.pack(side="left", anchor="n", padx=(0, 18))
+        self.diagram.pack(side="left", padx=(0, 18))
         assignments = c.CTkFrame(layout, fg_color="transparent")
         assignments.pack(side="left", fill="x", expand=True)
         for i, name in enumerate(BUTTON_NAMES):
@@ -147,7 +144,6 @@ class ButtonPanel(c.CTkFrame):
             caption = c.CTkFrame(row, fg_color="transparent")
             caption.pack(side="left", padx=(8, 4))
             label(caption, f"{i + 1}   {name}", 13, TEXT, True).pack(anchor="w")
-            badge = label(caption, "", 10, WARN, height=12)
             control = menu(row, ["Default"], "Default", lambda _: None, 218)
             control.pack(side="right", padx=3)
             control.bind("<FocusIn>", lambda _, index=i: self.select(index, focus=False))
@@ -157,21 +153,21 @@ class ButtonPanel(c.CTkFrame):
             tk.Misc.bind(row, "<Leave>", lambda _, widget=row: self.leave(widget))
             self.rows.append(row)
             self.menus.append(control)
-            self.badges.append(badge)
 
         test = c.CTkFrame(self, fg_color="transparent")
         test.pack(fill="x", pady=(3, 6))
         label(test, "Identify button", 14, TEXT, True).pack(side="left", padx=(0, 10))
         self.detector = ButtonDetector(test)
         self.detector.pack(side="left")
-        label(self, "Hold the pointer over the bar and press a mouse button.", 12, MUTED).pack(anchor="w")
 
         footer = c.CTkFrame(self, fg_color="transparent")
         footer.pack(fill="x", pady=(8, 0))
-        button(footer, "Restore Factory Defaults", app.reset, 200).pack(side="left")
-        self.listener = button(footer, "", self.toggle_listener, 205)
-        self.listener.pack(side="right")
-        self.notice = label(self, "", 12, MUTED, wraplength=560, justify="left", height=18)
+        button(footer, "Undo reset" if app.reset_backup else "Reset profile", app.reset, 134).pack(side="left")
+        self.sides = button(footer, "", self.toggle_sides, 245)
+        self.sides.pack(side="left", padx=8)
+        self.sync_sides()
+        label(footer, "Side clicks work with shortcuts off.", 13, MUTED).pack(side="right")
+        self.notice = label(self, "", 13, MUTED, wraplength=650, justify="left", height=24)
         self.notice.pack(fill="x")
         try:
             self.items = macros.load()
@@ -182,30 +178,25 @@ class ButtonPanel(c.CTkFrame):
     def report(self, message, error=False):
         self.notice.configure(text=message, text_color=WARN if error else MUTED)
 
-    def sync_listener(self):
-        enabled = self.app.macro_runtime.enabled
-        self.listener.configure(text=f"Background listener {'ON' if enabled else 'OFF'}",
-                                fg_color="#26665D" if enabled else FIELD)
+    def sync_sides(self):
+        active = self.app.pid == driver.ALT_PID
+        state = self.app.sides.state if self.app.sides.enabled else "Off"
+        self.sides.configure(text=f"Back / Forward · {state}" if active else "Native Back / Forward",
+                             state="normal" if active else "disabled",
+                             fg_color="#344d67" if active and state == "On" else FIELD)
 
-    def toggle_listener(self):
-        runtime = self.app.macro_runtime
-        try:
-            if runtime.enabled:
-                runtime.disable()
-                self.report("Listener off. Playback stopped.")
-            else:
-                self.items = macros.load()
-                runtime.set_library(self.items)
-                runtime.enable()
-                self.report("Listener on. Saved bindings are active.")
-        except Exception as error:
-            self.report(f"Could not start the listener. {error}", True)
-        if self.app.macro_panel is not None:
-            self.app.macro_panel.sync_switch()
-        self.refresh()
+    def toggle_sides(self):
+        sides = self.app.sides
+        sides.enabled = not sides.enabled
+        sides.update(self.app.pid)
+        self.sync_sides()
+        self.report("Keep G5Wired running for Windows Back and Forward. No Apply needed."
+                    if sides.enabled else "Side click translation off until re-enabled or restarted.")
 
     def select(self, index, focus=True):
         self.selected = index
+        if self.app.pid == driver.ALT_PID:
+            self.app.note.configure(text=BUTTON_NAMES[index], text_color=MUTED)
         self.hover(None)
         if focus:
             self.menus[index].focus_set()
@@ -213,8 +204,13 @@ class ButtonPanel(c.CTkFrame):
     def hover(self, index):
         active = self.selected if index is None else index
         self.diagram.highlight(active)
+        hint = self.hints.get(active, "")
+        if hint:
+            self.report(hint)
+        elif self.notice.cget("text") in self.hints.values():
+            self.report(self.default_hint())
         for i, row in enumerate(self.rows):
-            row.configure(fg_color="#25384A" if i == active else "transparent")
+            row.configure(fg_color="#344d67" if i == active else "transparent")
 
     def leave(self, row):
         x, y = row.winfo_pointerxy()
@@ -222,7 +218,12 @@ class ButtonPanel(c.CTkFrame):
                 0 <= y - row.winfo_rooty() < row.winfo_height()):
             self.hover(None)
 
+    def default_hint(self):
+        return next(iter(self.hints.values()), "Point to a button on the diagram to find its assignment.")
+
     def refresh(self):
+        old = self.default_hint()
+        self.hints.clear()
         bindings = {item["trigger"]: item["name"] for item in self.items if item["trigger"]}
         for i, action in enumerate(self.app.cfg.buttons):
             base = ACTIONS.get(self.baseline[i], "Special")
@@ -231,8 +232,6 @@ class ButtonPanel(c.CTkFrame):
                 names.setdefault(code, f"Base ID {code}")
             choices = {name: code for code, name in names.items()}
             value = names[action]
-            badge = self.badges[i]
-            badge.pack_forget()
             if i in MACRO_BUTTONS:
                 code, trigger = MACRO_BUTTONS[i]
                 macro_names = {f"Macro · {item['name']}": item["name"] for item in self.items}
@@ -241,14 +240,19 @@ class ButtonPanel(c.CTkFrame):
                     macro_names[REMOVE_MACRO] = ""
                     if (self.baseline[i] if action is None else action) == code:
                         value = f"Macro · {bound}"
-                    else:
-                        badge.configure(text=f"Macro needs {ACTIONS[code]}")
-                        badge.pack(anchor="w")
+                    elif i != 8:
+                        shortcut = ACTIONS[code]
+                        short = bound.split(" · ")[0][:32]
+                        self.hints[i] = f"{BUTTON_NAMES[i]} is set to {value}. The {short} macro starts on {shortcut}."
                 choices = {**macro_names, **choices}
             self.menus[i].configure(values=list(choices), command=lambda name, index=i, values=choices:
                                     self.assign(index, values[name]))
-            self.menus[i].set(value)
-        self.sync_listener()
+            display = value
+            if value.startswith("Macro · ") and len(value) > 26:
+                display = value[:23].rstrip(" ·") + "…"
+            self.menus[i].set(display)
+        if self.notice.cget("text") in ("", old):
+            self.report(self.default_hint())
 
     def assign(self, index, choice):
         self.select(index)
@@ -281,9 +285,7 @@ class ButtonPanel(c.CTkFrame):
         if not name:
             self.report(f"Macro binding removed from {BUTTON_NAMES[index]}.")
             return
-        message = f"Bound {name} to {BUTTON_NAMES[index]}. Click Apply to update the mouse."
+        message = f"Assigned to {BUTTON_NAMES[index]}."
         if replaced:
             message += f" {replaced} was unbound."
-        if not self.app.macro_runtime.enabled:
-            message += " Turn on the background listener to run macros."
         self.report(message)
