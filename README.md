@@ -28,11 +28,15 @@ Set up the mouse, click **Apply to mouse** and close the app. If you use softwar
 | [Installer](https://github.com/2738720/G5Wired/releases/latest/download/G5Wired-Setup-x64.exe) | Run Setup and open G5Wired from the Start menu. Desktop shortcut is optional. | `%LOCALAPPDATA%\G5Wired` |
 | [Portable](https://github.com/2738720/G5Wired/releases/latest/download/G5Wired-Portable-x64.zip) | Extract the **entire folder** somewhere writable and run `G5Wired.exe`. Keep `_internal` with it. | Beside `G5Wired.exe` |
 
+**Updating an installed copy** • Quit G5Wired, including the tray icon, and run the latest Setup over your existing installation. Keep the same installation folder. Your profile and macros stay in `%LOCALAPPDATA%\G5Wired`.
+
 Both downloads include Python and all required libraries. The binaries are unsigned. SHA-256 checksums are included with each [release](https://github.com/2738720/G5Wired/releases/latest).
 
 **Supported mouse** • EWEADN G5 **Wired** (`USB\VID_30FA&PID_1140`). Wireless models and other hardware revisions haven't been tested.
 
 > [!IMPORTANT]
+> If your G5 reconnects as `30FA:1D01`, the matching INSTANT device is detected in read-only mode. The stage is inferred from the normal G5 report. Apply stays disabled because the alternate ID's write protocol is unverified.
+>
 > G5Wired reads the active DPI stage only. **Apply to mouse** writes the entire local profile, including button assignments and lighting. Check all tabs before applying, close the stock driver and keep the mouse plugged in until the transfer finishes. Opening the app and clicking Refresh won't write anything.
 
 ## Features

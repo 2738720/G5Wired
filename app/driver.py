@@ -10,6 +10,7 @@ import sys
 
 ROOT = Path(sys._MEIPASS) if getattr(sys, "frozen", False) else Path(__file__).resolve().parents[1]
 VID, PID = 0x30FA, 0x1140
+ALT_PID = 0x1D01
 # DeviceFeature.ini [Chip], decimal. Code 11 is absent.
 DPI = {
     200: 1, 400: 2, 600: 3, 800: 4, 1000: 5, 1200: 6, 1400: 7,
@@ -203,9 +204,25 @@ def apply(config: Config):
         device.close()
 
 
+class NoG5(OSError):
+    """The normal G5 collection is absent."""
+
+
+def probe():
+    """Return the observed PID and stage without enabling alternate-ID writes."""
+    try:
+        return PID, read_stage()
+    except NoG5:
+        device = _open_collection(ALT_PID)
+        return ALT_PID, _read_and_close(device)
+
+
 def read_stage():
     """Read only the active index. The rest of the image is not readable here."""
-    device = _open_g5()
+    return _read_and_close(_open_g5())
+
+
+def _read_and_close(device):
     try:
         reply = bytes(device.get_feature_report(7, 16))
         if len(reply) != 16 or reply[0] != 7 or reply[9] > 5:
@@ -217,12 +234,22 @@ def read_stage():
 
 
 def _open_g5(*, show_path=False):
+    return _open_collection(PID, show_path=show_path)
+
+
+def _open_collection(pid, *, show_path=False):
     """Deferred hidapi binding. No enumeration on import or during dry runs."""
     import hid
 
-    matches = [row for row in hid.enumerate(VID, PID)
+    matches = [row for row in hid.enumerate(VID, pid)
                if (row["vendor_id"], row["product_id"], row["interface_number"],
-                   row["usage_page"], row["usage"]) == (VID, PID, 1, 0xFF01, 1)]
+                   row["usage_page"], row["usage"]) == (VID, pid, 1, 0xFF01, 1)]
+    if pid == ALT_PID:
+        matches = [row for row in matches if row.get("manufacturer_string") == "INSTANT"
+                   and (row.get("product_string") or "").strip() == "USB GAMING MOUSE"
+                   and row.get("release_number") == 0x0100]
+    if not matches:
+        raise NoG5("Mouse collection missing")
     if len(matches) != 1:
         raise OSError("Expected exactly one G5 Wired Feature collection")
     device = hid.device()

@@ -1,7 +1,8 @@
 [Setup]
 AppId=G5Wired
 AppName=G5Wired
-AppVersion=1.0.0
+AppVersion=1.0.1
+VersionInfoVersion=1.0.1.0
 AppPublisher=Ovi
 AppPublisherURL=https://github.com/2738720/G5Wired
 DefaultDirName={localappdata}\Programs\G5Wired

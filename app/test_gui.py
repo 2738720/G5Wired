@@ -161,6 +161,14 @@ def check():
             try:
                 pump(lambda: app.online)
                 assert "Stage 5" in app.status.cget("text")
+                with patch.object(driver, "probe", return_value=(driver.ALT_PID, 2)):
+                    app.probe()
+                    pump(lambda: "Read-only" in app.status.cget("text"))
+                    assert not app.online and app.apply_btn.cget("state") == "disabled"
+                    app.apply()
+                    assert app.pending is None and not mouse.frames
+                app.probe()
+                pump(lambda: app.online)
                 for tab in main.TABS:
                     app.tabs.set(tab)
                     app.render(tab)

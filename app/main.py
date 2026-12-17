@@ -299,7 +299,7 @@ class App(c.CTk):
 
     def probe(self):
         if self.pending is None and self.checking is None:
-            self.checking = self.pool.submit(driver.read_stage)
+            self.checking = self.pool.submit(driver.probe)
 
     def apply(self):
         if self.pending or not self.online:
@@ -318,9 +318,11 @@ class App(c.CTk):
             return
         if self.checking and self.checking.done():
             try:
-                stage = self.checking.result()
-                self.status.configure(text=f"●   Connected    /    Stage {stage+1}", text_color=MINT)
-                self.online = True
+                pid, stage = self.checking.result()
+                self.online = pid == driver.PID
+                mode = "Connected" if self.online else f"USB {pid:04X}    /    Read-only"
+                self.status.configure(text=f"●   {mode}    /    Stage {stage+1}",
+                                      text_color=MINT if self.online else WARN)
             except Exception as error:
                 self.online = False
                 self.status.configure(text="●   Disconnected" if isinstance(error, OSError)
