@@ -52,8 +52,16 @@ Both downloads include Python and all required libraries. The binaries are unsig
 - **[Valorant burst macros](app/README.md#valorant-burst-macros)** covers 20 weapons with one-click **auto-write** of onboard left-click burst macros directly to the mouse's **Side Forward** button for quick mid-match gun switching, plus **Write now**, **Restore Forward**, toggleable auto-write, and a live rhythm preview.
 
 <div align="center">
-  <img src="docs/Performance.png" alt="Six configurable DPI stages and polling rate" width="760" />
+  <img src="docs/Valorant.png" alt="Valorant tab with 20 weapons and onboard Side Forward burst auto-write" width="760" />
 </div>
+
+## Screenshots
+
+| Performance & DPI Stages | RGB Lighting & Gradients |
+| :---: | :---: |
+| <img src="docs/Performance.png" alt="Six configurable DPI stages and polling rate" width="420" /> | <img src="docs/Lighting.png" alt="RGB lighting modes, gradient palettes, and custom colors" width="420" /> |
+| **Mouse Lab** | **Macro Manager** |
+| <img src="docs/MouseLab.png" alt="Mouse Lab click monitor and swipe gesture tester" width="420" /> | <img src="docs/Macros.png" alt="Macro Manager sequence editor and trigger bindings" width="420" /> |
 
 ### Does it save macros on the mouse?
 
@@ -66,7 +74,7 @@ Keep your original manufacturer profiles and exports. G5Wired cannot read back o
 
 ### A few things worth knowing
 
-- The **Macro shortcuts** switch starts off. Shortcuts pause during Valorant and while the practice tab has focus. The original button action still goes through. Macros run in Windows and stop when you quit G5Wired.
+- The **Macro shortcuts** switch starts off. Shortcuts pause during Valorant and while the Valorant tab has focus. The original button action still goes through. Macros run in Windows and stop when you quit G5Wired.
 - Back up `user_profile.json`, `macros.json` and `valorant_profile.json` before moving between builds. Close the app before copying them.
 - **Reset profile** loads the first captured profile locally. It doesn't reset the firmware.
 - Some lighting effects and button assignments still need physical testing. Burst timings are estimates. [Riot prohibits unauthorized automation](https://www.riotgames.com/en/terms-of-service) and using gameplay macros can get your account banned.
