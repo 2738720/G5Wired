@@ -1,3 +1,8 @@
+## G5Wired v1.4.3
+
+- **Hold-to-repeat Valorant bursts with full recoil reset** • Added a **Hold repeat** switch (on by default) to the **Valorant** tab using the mouse's hardware cycle-until-release flag (`0x84`) so holding **Side Forward** continuously fires bursts with each weapon's full recoil/chamber reset pause between bursts (`395 ms` Vandal 1–3 shot, `370 ms` Phantom, per-gun values across all 20 weapons) and stops cleanly on release.
+- **Light inter-burst jitter** • With **Subtle jitter** on, **Hold repeat** writes 4–5 slightly varied burst cycles where every recoil-reset wait stays at or above the weapon's minimum full-reset duration (`+0` to `+8–22 ms`).
+
 ## G5Wired v1.4.2
 
 - **Fixed `30FA:1D01` Side Back & Side Forward hardware mapping** • Hardware testing on `30FA:1D01` revealed that **Side Back** maps to EEPROM slot 6 (`0x000E`, shipped disabled as `0x20`) and **Side Forward** maps to slot 7 (`0x000F`, shipped as `DPI Up` `0x0B` — which caused short presses to restart the RGB cycle and long presses to toggle LEDs off). Added per-PID slot mapping plus **Buttons → Fix side buttons** (`repair_sides`) so both side buttons operate natively as `Back (0x04)` / `Forward (0x05)` without LED side effects or background software.

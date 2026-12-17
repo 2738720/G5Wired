@@ -18,6 +18,16 @@ GUNS = {
     "Marshal": (950, 1.5, 5), "Outlaw": (2400, 2.75, 2), "Operator": (4700, .6, 5),
     "Ares": (1600, 13, 50), "Odin": (3200, 12, 100),
 }
+# Minimum full recoil/spread or chamber recovery times (ms).
+RECOVERY_MS = {
+    "Classic": 250, "Shorty": 350, "Frenzy": 280,
+    "Ghost": 300, "Bandit": 340, "Sheriff": 400,
+    "Stinger": 300, "Spectre": 325,
+    "Bucky": 920, "Judge": 350,
+    "Bulldog": 350, "Guardian": 350, "Phantom": 350, "Vandal": 375, "Warden": 375,
+    "Marshal": 680, "Outlaw": 380, "Operator": 1680,
+    "Ares": 425, "Odin": 450,
+}
 
 
 @lru_cache(maxsize=100)

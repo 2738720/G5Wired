@@ -296,33 +296,40 @@ def repair_sides(pid=ALT_PID):
         raise ValueError("Unsupported mouse")
 
 
-def burst_blocks(times, holds=None, pid=PID):
-    """Build a press-once left-button macro in the Side Forward slot."""
-    slot = burst_slot(pid)
+HOLD_REPEAT_FLAG = 0x80
+
+
+def _encode_shot_events(times, holds, end_wait_ms, events):
     if holds is None:
         holds = (20,) * len(times)
     if (not 1 <= len(times) <= 6 or times[0] != 0
             or len(holds) != len(times)
             or any(type(t) is not int or not 0 <= t <= 10000 for t in times)
             or any(type(h) is not int or not 1 <= h <= 127 for h in holds)
-            or any(b - a <= h for (a, b), h in zip(zip(times, times[1:]), holds))):
+            or any(b - a <= h for (a, b), h in zip(zip(times, times[1:]), holds))
+            or type(end_wait_ms) is not int or not holds[-1] < end_wait_ms <= 10000):
         raise ValueError("Invalid burst timing")
 
     # DevDock 470CF5: repeat count. At 47121A the delay high bit
     # marks a press. Left-button usage F1 has a separate up event
     # encoded as F1 with that bit clear in the vendor CustomMac data.
-    events = bytearray()
     for index, (time, hold) in enumerate(zip(times, holds)):
-        gap = times[index + 1] - time - hold if index + 1 < len(times) else 1
+        gap = times[index + 1] - time - hold if index + 1 < len(times) else end_wait_ms - hold
         events.extend((0x80 | hold, 0xF1, (gap - 1) % 127 + 1, 0xF1))
         events.extend(bytes((127, 0)) * ((gap - 1) // 127))
 
-    # DevDock 46FBB2–46FC90: 1 ms units, event count and data
-    # pointer. Publish the binding only after sending the data and record.
-    count = len(events) // 2
-    record = bytes((0, count & 0x7F, 0, 0, 0, 0, 4, (count >> 7) & 0x3F, 0, 0))
-    address = 0xA0 + 10 * slot
+
+def _pack_burst_blocks(events, pid, *, hold_repeat=False):
+    # DevDock 46FBB2–46FC90: 1 ms units, event count, flags (0x84 cycle-until-release,
+    # 0x04 press-once) and data pointer. Publish the binding only after data and record.
+    slot = burst_slot(pid)
     data = bytes((1, 0)) + events
+    if len(data) > 1024:
+        raise ValueError("Burst macro exceeds onboard storage")
+    count = len(events) // 2
+    flag = (HOLD_REPEAT_FLAG if hold_repeat else 0) | 0x04
+    record = bytes((0, count & 0x7F, 0, 0, 0, 0, flag, (count >> 7) & 0x3F, 0, 0))
+    address = 0xA0 + 10 * slot
     return (
         *((0x400 + i, data[i:i + 32]) for i in range(0, len(data), 32)),
         (address, record),
@@ -330,8 +337,29 @@ def burst_blocks(times, holds=None, pid=PID):
     )
 
 
-def apply_burst(pid, times, holds=None):
-    _apply_scoped(pid, burst_blocks(times, holds, pid=pid))
+def burst_blocks(times, holds=None, pid=PID):
+    """Build a press-once left-button macro in the Side Forward slot."""
+    events = bytearray()
+    last_hold = 20 if holds is None else (holds[-1] if holds else 20)
+    end_wait = last_hold + 1 if type(last_hold) is int else 21
+    _encode_shot_events(times, holds, end_wait, events)
+    return _pack_burst_blocks(events, pid, hold_repeat=False)
+
+
+def burst_cycles_blocks(cycles, pid=PID, hold_repeat=True):
+    """Build a multi-cycle left-button burst macro with inter-burst recovery waits."""
+    if not 1 <= len(cycles) <= 6:
+        raise ValueError("Expected 1 to 6 burst cycles")
+    events = bytearray()
+    for times, holds, reset_ms in cycles:
+        _encode_shot_events(times, holds, reset_ms, events)
+    return _pack_burst_blocks(events, pid, hold_repeat=hold_repeat)
+
+
+def apply_burst(pid, times=None, holds=None, *, cycles=None, hold_repeat=False):
+    blocks = (burst_cycles_blocks(cycles, pid=pid, hold_repeat=hold_repeat)
+              if cycles is not None else burst_blocks(times, holds, pid=pid))
+    _apply_scoped(pid, blocks)
 
 
 def restore_forward(pid):

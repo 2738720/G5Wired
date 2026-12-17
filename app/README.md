@@ -50,12 +50,13 @@ uses `Win+Alt+K` for apps that support the Windows mute shortcut.
 
 ## Valorant burst macros
 
-Click a gun or change the shot count to preview its primary fire rhythm and, with **Auto-write to Side Forward** enabled (on by default), automatically write a press-once onboard left-click burst macro to your mouse's **Side Forward** button (`0x000C` / `0x00C8` on `30FA:1140`; hardware slot 7 `0x000F` / `0x00E6` on `30FA:1D01`, event data `0x0400`). This lets you switch weapons mid-match with a single click—no full-profile Apply needed, and DPI, polling rate, lighting, Side Back, and Fire button stay untouched.
+Click a gun or change the shot count to preview its primary fire rhythm and, with **Auto-write** enabled (on by default), automatically write an onboard left-click burst macro to your mouse's **Side Forward** button (`0x000C` / `0x00C8` on `30FA:1140`; hardware slot 7 `0x000F` / `0x00E6` on `30FA:1D01`, event data `0x0400`). DPI, polling rate, lighting, Side Back, and Fire button stay untouched.
 
-- **Subtle jitter** (on by default) varies click holds (`18–24 ms`) and adds `+0` to `+3–8 ms` per inter-shot interval without firing earlier than the weapon's fire-rate cooldown. Turn it off for exact base timings (`20 ms` holds).
-- **Write now** sends a fresh burst for the selected weapon and shot count to Side Forward immediately (even when auto-write is off) and re-rolls subtle jitter when enabled.
-- **Restore Forward** resets Side Forward back to native Forward (`0x05`) and turns auto-write off.
-- **Auto-write to Side Forward** and **Subtle jitter** save alongside your selected weapon, shot count, and preview key in `valorant_profile.json`. Startup never writes to the mouse automatically.
+- **Hold repeat** (on by default, hardware flag `0x84`) repeats the burst continuously for as long as you hold **Side Forward**, waiting each weapon's full recoil or chamber reset time between bursts (`395 ms` for 1–3 shot Vandal, `370 ms` for Phantom, etc., plus `+20 ms` per extra shot above 3 when fire rate >= 7 shots/s) and stopping cleanly on release. Turn it off for a single press-once burst.
+- **Subtle jitter** (on by default) varies click holds (`18–24 ms`), inter-shot intervals (`+0` to `+3–8 ms`), and inter-burst reset waits (`+0` to `+8–22 ms`, always strictly above the minimum full-reset time) across 4–5 repeating cycles. Turn it off for exact base timings (`20 ms` holds).
+- **Write now** sends a fresh macro for the selected weapon and shot count to Side Forward immediately (even when Auto-write is off) and re-rolls subtle jitter when enabled.
+- **Restore Forward** resets Side Forward back to native Forward (`0x05`) and turns Auto-write off.
+- **Auto-write**, **Hold repeat**, and **Subtle jitter** save alongside your selected weapon, shot count, and preview key in `valorant_profile.json`. Startup never writes to the mouse automatically.
 
 G5Wired still checks Windows process names every half second, including in the tray. When it detects `VALORANT.exe` or `VALORANT-Win64-Shipping.exe`, it stops playback and pauses **software** macro shortcuts and tests across apps (two consecutive checks without either process restore the switch setting). Software shortcuts also pause when the Valorant tab has focus or a process check fails. Onboard burst macros, onboard settings, and ordinary Back/Forward translation remain independent.
 

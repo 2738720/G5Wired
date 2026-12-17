@@ -17,7 +17,10 @@ from macro_tray import Tray
 from studio import MouseLab, gradient, PALETTES
 from theme import RAIL, LINE, SELECT, Navigation
 from side_buttons import SideButtons
-from valorant import ValorantPanel, PracticeSettings, burst_plan
+from valorant import (
+    ValorantPanel, PracticeSettings, burst_plan,
+    repeat_burst_plan, reset_jitter_cap, reset_wait_ms,
+)
 from game_profile import game_running
 from theme import BG, CARD, FIELD, HOVER, TEXT, MUTED, MINT, WARN, label, button, menu
 
@@ -46,6 +49,7 @@ class App(c.CTk):
         self.practice_settings = PracticeSettings()
         self.auto_burst = self.practice_settings.auto_write
         self.burst_jitter = self.practice_settings.jitter
+        self.burst_hold = self.practice_settings.hold_repeat
         self.burst_request = self.burst_inflight = None
         self.burst_tone = MUTED
         self.burst_status = (
@@ -76,7 +80,7 @@ class App(c.CTk):
         self.tabs.set(TABS[0])
         for index, name in enumerate(TABS, 1):
             self.bind(f"<Control-Key-{index}>", lambda _, name=name:self.tabs.activate(name, self.render))
-        label(rail, "G5 Wired    1.4.2", 12, MUTED).pack(side="bottom", anchor="w", padx=22, pady=(4, 15))
+        label(rail, "G5 Wired    1.4.3", 12, MUTED).pack(side="bottom", anchor="w", padx=22, pady=(4, 15))
         tray = button(rail, "Minimize to tray", self.minimize_to_tray)
         tray.pack(side="bottom", padx=16, fill="x", pady=(8, 10))
         self.listener_status = label(rail, "Off · Shortcuts paused", 12, MUTED)
@@ -496,6 +500,18 @@ class App(c.CTk):
                 self.burst_request = None
             self.show_burst_status("Auto-write is off. Click Write now to send manually or Restore Forward to reset Side Forward.")
 
+    def toggle_burst_hold(self, enabled):
+        self.burst_hold = bool(enabled)
+        self.practice_settings.hold_repeat = self.burst_hold
+        try:
+            self.practice_settings.save()
+        except OSError:
+            pass
+        if isinstance(self.panel, ValorantPanel):
+            self.panel.refresh()
+        if self.auto_burst and self.online:
+            self.queue_burst()
+
     def toggle_burst_jitter(self, enabled):
         self.burst_jitter = bool(enabled)
         self.practice_settings.jitter = self.burst_jitter
@@ -516,18 +532,27 @@ class App(c.CTk):
             self.show_burst_status("Saved locally · Connect a supported G5 Wired to write to Side Forward.")
             return
         settings = self.practice_settings
-        times, holds = burst_plan(settings.weapon, settings.count, jitter=self.burst_jitter)
-        name = f"{settings.weapon} · {len(times)} shots"
-        if len(times) > 1 and self.burst_jitter:
-            gaps = ", ".join(str(b - a) for a, b in zip(times, times[1:]))
-            name += f" ({gaps} ms)"
-        self.burst_request = (self.pid, times, holds, name)
+        if self.burst_hold:
+            cycles = repeat_burst_plan(settings.weapon, settings.count, jitter=self.burst_jitter)
+            min_reset = reset_wait_ms(settings.weapon, settings.count)
+            shots = len(cycles[0][0])
+            reset_str = (f"{min_reset}–{min_reset + reset_jitter_cap(min_reset)} ms reset"
+                         if self.burst_jitter else f"{min_reset} ms reset")
+            name = f"{settings.weapon} · {shots}-shot hold ({reset_str})"
+            self.burst_request = (self.pid, cycles, True, name)
+        else:
+            times, holds = burst_plan(settings.weapon, settings.count, jitter=self.burst_jitter)
+            name = f"{settings.weapon} · {len(times)} shots"
+            if len(times) > 1 and self.burst_jitter:
+                gaps = ", ".join(str(b - a) for a, b in zip(times, times[1:]))
+                name += f" ({gaps} ms)"
+            self.burst_request = (self.pid, (times, holds), False, name)
         self.show_burst_status(f"Queued {name} for Side Forward…")
 
     def restore_forward(self):
         self.save_auto_burst(False)
         if self.online:
-            self.burst_request = (self.pid, None, None, "Side Forward")
+            self.burst_request = (self.pid, None, False, "Side Forward")
             self.show_burst_status("Restore Forward queued…")
         else:
             self.burst_request = None
@@ -536,23 +561,26 @@ class App(c.CTk):
     def write_burst(self):
         if not self.burst_request or self.pending or self.checking:
             return
-        pid, times, holds, name = self.burst_request
+        pid, payload, hold_repeat, name = self.burst_request
         self.burst_request = None
         if pid != self.pid or not self.online:
             self.show_burst_status("Connect a supported G5 Wired to write to Side Forward.")
             return
-        self.burst_inflight = (times, name)
+        self.burst_inflight = (payload, name)
         self.apply_btn.configure(state="disabled", text="Applying...")
         if isinstance(self.panel, ButtonPanel):
             self.panel.sync_sides()
         self.show_burst_status(f"Writing {name} to Side Forward…")
-        if times is None:
+        if payload is None:
             self.pending = self.pool.submit(driver.restore_forward, pid)
+        elif hold_repeat:
+            self.pending = self.pool.submit(driver.apply_burst, pid, cycles=payload, hold_repeat=True)
         else:
+            times, holds = payload
             self.pending = self.pool.submit(driver.apply_burst, pid, times, holds)
 
     def finish_burst(self, result):
-        times, name = self.burst_inflight
+        payload, name = self.burst_inflight
         self.burst_inflight = None
         try:
             result.result()
@@ -561,7 +589,7 @@ class App(c.CTk):
             self.burst_request = None
             self.show_burst_status(f"USB write failed · {error}", WARN)
             return
-        if times is None:
+        if payload is None:
             self.show_burst_status("Side Forward restored to Forward", MINT)
         else:
             self.show_burst_status(f"{name} · Written to Side Forward", MINT)

@@ -269,3 +269,35 @@ class Targeted(TestCase):
             with self.assertRaises(OSError):
                 driver.apply_burst(driver.PID, (0,))
             op.return_value.send_feature_report.assert_not_called()
+
+    def test_burst_cycles_and_hold_repeat(self):
+        cycles = (((0, 103, 205), (20, 20, 20), 395), ((0, 106, 211), (18, 22, 21), 408))
+        for pid, rec_addr, btn_addr in ((driver.PID, 0xC8, 0x0C), (driver.ALT_PID, 0xE6, 0x0F)):
+            blocks = driver.burst_cycles_blocks(cycles, pid=pid, hold_repeat=True)
+            self.assertTrue(all(base // 32 == (base + len(data) - 1) // 32 for base, data in blocks))
+            raw = b"".join(data for _, data in blocks[:-2])
+            self.assertEqual(raw[:2], b"\x01\x00")
+            self.assertEqual(blocks[-1], (btn_addr, b"\x0d"))
+            r_addr, record = blocks[-2]
+            self.assertEqual(r_addr, rec_addr)
+            self.assertEqual(record[6], 0x84)
+            event_count = (len(raw) - 2) // 2
+            self.assertEqual(record[1] | (record[7] << 7), event_count)
+
+        # Verify 395 ms reset on 20 ms last hold -> gap = 375 -> (121, F1) + 2x (127, 00).
+        single = driver.burst_cycles_blocks((((0,), (20,), 395),), pid=driver.ALT_PID, hold_repeat=True)
+        self.assertEqual(single[0][1], bytes.fromhex("01 00 94 f1 79 f1 7f 00 7f 00"))
+        self.assertEqual(single[1], (0xE6, bytes.fromhex("00 04 00 00 00 00 84 00 00 00")))
+        self.assertEqual(driver.burst_cycles_blocks((((0,), (20,), 395),), pid=driver.ALT_PID, hold_repeat=False)[1][1][6], 0x04)
+
+        for bad in ((), (cycles[0],) * 7, (((0,), (20,), 20),), (((0,), (20,), 10001),)):
+            with self.assertRaises(ValueError):
+                driver.burst_cycles_blocks(bad)
+
+        with patch.object(driver, "_open_collection") as op, patch.object(driver, "sleep"):
+            device = op.return_value
+            device.get_feature_report.side_effect = [STATUS, STATUS[:16]]
+            device.send_feature_report.return_value = 8
+            driver.apply_burst(driver.ALT_PID, cycles=cycles, hold_repeat=True)
+            self.assertEqual([call.args[0] for call in device.send_feature_report.call_args_list],
+                             list(driver._frames(driver.burst_cycles_blocks(cycles, pid=driver.ALT_PID, hold_repeat=True))))

@@ -5,11 +5,14 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import Mock, patch
 
-from arsenal import COLUMNS, GUNS
+from arsenal import COLUMNS, GUNS, RECOVERY_MS
 import driver
 from main import App
 from macro_runtime import Runtime
-from valorant import beats, burst_plan, jitter_cap, PracticeSettings
+from valorant import (
+    beats, burst_plan, jitter_cap, PracticeSettings,
+    repeat_burst_plan, reset_jitter_cap, reset_wait_ms,
+)
 
 
 class PracticeTests(unittest.TestCase):
@@ -27,6 +30,31 @@ class PracticeTests(unittest.TestCase):
                     self.assertLessEqual(abs(value-i*1000/rate), .5)
         self.assertEqual(beats("Warden",3), [0,143,286])
         self.assertEqual(beats("Vandal",3), [0,103,205])
+        self.assertEqual(set(RECOVERY_MS), set(GUNS))
+
+    def test_repeat_burst_and_recovery(self):
+        rng = random.Random(6789)
+        self.assertEqual(reset_wait_ms("Vandal", 3), 395)
+        self.assertEqual(reset_wait_ms("Vandal", 5), 435)
+        self.assertEqual(reset_wait_ms("Phantom", 3), 370)
+        self.assertEqual(reset_wait_ms("Operator", 1), 1700)
+        for gun, (_, rate, _) in GUNS.items():
+            for count in range(1, 7):
+                min_reset = reset_wait_ms(gun, count)
+                self.assertGreaterEqual(min_reset, RECOVERY_MS[gun] + 20)
+                self.assertGreater(min_reset, 1000 / rate)
+                exact = repeat_burst_plan(gun, count, jitter=False)
+                self.assertEqual(len(exact), 1)
+                self.assertEqual(exact[0][2], min_reset)
+                cycles = repeat_burst_plan(gun, count, jitter=True, rng=rng)
+                cap = reset_jitter_cap(min_reset)
+                self.assertEqual(len(cycles), 4 if min_reset >= 800 else 5)
+                for _, _, r in cycles:
+                    self.assertGreaterEqual(r, min_reset)
+                    self.assertLessEqual(r, min_reset + cap)
+                driver.burst_cycles_blocks(cycles, pid=driver.ALT_PID, hold_repeat=True)
+        resets = {c[2] for c in repeat_burst_plan("Vandal", 3, jitter=True, rng=rng)}
+        self.assertGreater(len(resets), 1)
 
     def test_burst_plan_jitter(self):
         rng = random.Random(12345)
@@ -53,20 +81,23 @@ class PracticeTests(unittest.TestCase):
             settings = PracticeSettings(path)
             self.assertTrue(settings.auto_write)
             self.assertTrue(settings.jitter)
-            settings.weapon, settings.count, settings.key, settings.auto_write, settings.jitter = "Operator", 4, "F9", False, False
+            self.assertTrue(settings.hold_repeat)
+            settings.weapon, settings.count, settings.key = "Operator", 4, "F9"
+            settings.auto_write, settings.jitter, settings.hold_repeat = False, False, False
             settings.save()
             self.assertEqual(vars(PracticeSettings(path)),vars(settings))
             path.write_text('{"weapon":"Phantom","key":"F6","count":2}')
             loaded = PracticeSettings(path)
-            self.assertEqual((loaded.weapon, loaded.key, loaded.count, loaded.auto_write, loaded.jitter),
-                             ("Phantom", "F6", 2, True, True))
-            path.write_text('{"weapon":"Phantom","key":"F6","count":2,"auto_write":"yes","jitter":1}')
+            self.assertEqual((loaded.weapon, loaded.key, loaded.count, loaded.auto_write, loaded.jitter, loaded.hold_repeat),
+                             ("Phantom", "F6", 2, True, True, True))
+            path.write_text('{"weapon":"Phantom","key":"F6","count":2,"auto_write":"yes","jitter":1,"hold_repeat":"no"}')
             recovered_flags = PracticeSettings(path)
-            self.assertTrue(recovered_flags.auto_write and recovered_flags.jitter)
+            self.assertTrue(recovered_flags.auto_write and recovered_flags.jitter and recovered_flags.hold_repeat)
             for data in ("{", "null", '{"weapon":[]}', '{"weapon":"Bad"}'):
                 path.write_text(data)
                 recovered = PracticeSettings(path)
-                self.assertEqual((recovered.weapon, recovered.auto_write, recovered.jitter), ("Vandal", True, True))
+                self.assertEqual((recovered.weapon, recovered.auto_write, recovered.jitter, recovered.hold_repeat),
+                                 ("Vandal", True, True, True))
 
     def setUp(self):
         backend = Mock()
