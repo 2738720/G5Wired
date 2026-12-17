@@ -1,13 +1,15 @@
 """No real listeners, input, HID, or games are used by these tests."""
+import random
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import Mock, patch
 
 from arsenal import COLUMNS, GUNS
+import driver
 from main import App
 from macro_runtime import Runtime
-from valorant import beats, PracticeSettings
+from valorant import beats, burst_plan, jitter_cap, PracticeSettings
 
 
 class PracticeTests(unittest.TestCase):
@@ -26,23 +28,45 @@ class PracticeTests(unittest.TestCase):
         self.assertEqual(beats("Warden",3), [0,143,286])
         self.assertEqual(beats("Vandal",3), [0,103,205])
 
+    def test_burst_plan_jitter(self):
+        rng = random.Random(12345)
+        for gun, (_, rate, _) in GUNS.items():
+            cap = jitter_cap(rate)
+            for count in range(1, 7):
+                base = beats(gun, count)
+                self.assertEqual(burst_plan(gun, count, jitter=False), (tuple(base), (20,) * len(base)))
+                times, holds = burst_plan(gun, count, jitter=True, rng=rng)
+                self.assertEqual(len(times), len(base))
+                self.assertEqual(len(holds), len(base))
+                self.assertEqual(times[0], 0)
+                self.assertTrue(all(18 <= h <= 24 for h in holds))
+                for (ba, bb), (ta, tb) in zip(zip(base, base[1:]), zip(times, times[1:])):
+                    self.assertGreaterEqual(tb - ta, bb - ba)
+                    self.assertLessEqual(tb - ta, (bb - ba) + cap)
+                driver.burst_blocks(times, holds)
+        rolls = {burst_plan("Vandal", 3, jitter=True, rng=rng) for _ in range(12)}
+        self.assertGreater(len(rolls), 1)
+
     def test_remember_and_recover(self):
         with TemporaryDirectory() as folder:
             path = Path(folder)/"practice.json"
             settings = PracticeSettings(path)
             self.assertTrue(settings.auto_write)
-            settings.weapon, settings.count, settings.key, settings.auto_write = "Operator", 4, "F9", False
+            self.assertTrue(settings.jitter)
+            settings.weapon, settings.count, settings.key, settings.auto_write, settings.jitter = "Operator", 4, "F9", False, False
             settings.save()
             self.assertEqual(vars(PracticeSettings(path)),vars(settings))
             path.write_text('{"weapon":"Phantom","key":"F6","count":2}')
             loaded = PracticeSettings(path)
-            self.assertEqual((loaded.weapon, loaded.key, loaded.count, loaded.auto_write), ("Phantom", "F6", 2, True))
-            path.write_text('{"weapon":"Phantom","key":"F6","count":2,"auto_write":"yes"}')
-            self.assertTrue(PracticeSettings(path).auto_write)
+            self.assertEqual((loaded.weapon, loaded.key, loaded.count, loaded.auto_write, loaded.jitter),
+                             ("Phantom", "F6", 2, True, True))
+            path.write_text('{"weapon":"Phantom","key":"F6","count":2,"auto_write":"yes","jitter":1}')
+            recovered_flags = PracticeSettings(path)
+            self.assertTrue(recovered_flags.auto_write and recovered_flags.jitter)
             for data in ("{", "null", '{"weapon":[]}', '{"weapon":"Bad"}'):
                 path.write_text(data)
                 recovered = PracticeSettings(path)
-                self.assertEqual((recovered.weapon, recovered.auto_write), ("Vandal", True))
+                self.assertEqual((recovered.weapon, recovered.auto_write, recovered.jitter), ("Vandal", True, True))
 
     def setUp(self):
         backend = Mock()

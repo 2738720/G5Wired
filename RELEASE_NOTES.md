@@ -1,3 +1,10 @@
+## G5Wired v1.4.1
+
+- **Fire button onboard Valorant bursts** • Fixed onboard Valorant burst macros on `30FA:1D01` (and `30FA:1140`) by targeting the hardware-verified **Fire button** (`0x0010 = 0x0D`, slot 8 record `0x00F0`), leaving **Side Back** and **Side Forward** completely untouched.
+- **Reliable click holds & Subtle jitter** • Increased click hold duration to `20 ms` (`18–24 ms` with **Subtle jitter**) so every burst shot registers reliably in Valorant. **Subtle jitter** (on by default) adds slight, natural variation to per-shot hold and inter-shot delays across all 20 weapons; click **Write now** or any gun to roll a fresh variation, or toggle it off for exact timings. **Restore Fire** resets the Fire button back to default (`0x09`).
+
+**Upgrade** • Quit G5Wired from the tray and run [G5Wired-Setup-x64.exe](https://github.com/2738720/G5Wired/releases/download/v1.4.1/G5Wired-Setup-x64.exe) in the existing folder. For portable use, extract [G5Wired-Portable-x64.zip](https://github.com/2738720/G5Wired/releases/download/v1.4.1/G5Wired-Portable-x64.zip) to a fresh folder and copy over your `user_profile.json`, `macros.json`, and `valorant_profile.json`. Windows x64 binaries are unsigned. Checksums are in `SHA256SUMS.txt`.
+
 ## G5Wired v1.4.0
 
 - **Valorant onboard burst macros** • Clicking any of the 20 weapons or changing the shot count in the **Valorant** tab now auto-writes a press-once left-click burst macro directly to your mouse's **Side Forward** button (`30FA:1140` and `30FA:1D01`), making it easy to switch weapons mid-match without leaving the tab or overwriting DPI, polling, or RGB settings.

@@ -49,10 +49,10 @@ Both downloads include Python and all required libraries. The binaries are unsig
 - **RGB lighting** with Constant, DPI Breathing, Cycle Breathing, Neon, Ambilight, Response and LED Off. Adjust brightness, speed and individual colors.
 - **Button remapping** with an interactive mouse diagram. Use Identify button to check what Windows actually receives when you press a side button.
 - **Macro Manager** with keyboard shortcuts, mouse clicks, timed left-click holds, delays, dry runs and a 3-second test countdown. Choose Press once, Hold to repeat or Toggle.
-- **[Valorant burst macros](app/README.md#valorant-burst-macros)** covers 20 weapons with one-click **auto-write** of onboard left-click burst macros directly to the mouse's **Side Forward** button for quick mid-match gun switching, plus **Write now**, **Restore Forward**, toggleable auto-write, and a live rhythm preview.
+- **[Valorant burst macros](app/README.md#valorant-burst-macros)** covers 20 weapons with one-click **auto-write** of onboard left-click burst macros directly to the mouse's **Fire button** for quick mid-match gun switching (leaving Side Back and Side Forward untouched), plus **Subtle jitter**, **Write now**, **Restore Fire**, toggleable auto-write, and a live rhythm preview.
 
 <div align="center">
-  <img src="docs/Valorant.png" alt="Valorant tab with 20 weapons and onboard Side Forward burst auto-write" width="760" />
+  <img src="docs/Valorant.png" alt="Valorant tab with 20 weapons, Subtle jitter, and Fire button onboard burst auto-write" width="760" />
 </div>
 
 ## Screenshots
@@ -67,10 +67,10 @@ Both downloads include Python and all required libraries. The binaries are unsig
 
 The **Macros** tab and the **Valorant** tab work differently:
 
-- **Valorant tab (onboard hardware burst macro)**: With **Auto-write burst to Side Forward** on (default), clicking any weapon or changing the shot count writes a press-once left-click burst macro directly to the mouse's onboard memory (`0x0400` event data, slot 4 record at `0x00C8`, and Side Forward button `0x000C = 0x2D`) on both `30FA:1140` and `30FA:1D01`. Writes are scoped so DPI, polling, RGB, and other buttons are left untouched. Use **Write now** to re-send at any time, or **Restore Forward** to set Side Forward back to normal Forward (`0x25`).
+- **Valorant tab (onboard hardware burst macro)**: With **Auto-write to Fire button** on (default), clicking any weapon or changing the shot count writes a press-once left-click burst macro directly to the mouse's onboard memory (`0x0400` event data, slot 8 record at `0x00F0`, and Fire button `0x0010 = 0x0D`) on both `30FA:1140` and `30FA:1D01`. Writes are scoped so DPI, polling, RGB, Side Back, Side Forward, and other buttons are left untouched. **Subtle jitter** (on by default) adds slight human-like variation to hold durations (`18–24 ms`) and inter-shot intervals (`+0–8 ms`). Use **Write now** to re-send or re-roll jitter at any time, or **Restore Fire** to set the Fire button back to default Fire (`0x09`).
 - **Macros tab (software macros on Windows)**: Saves custom sequences locally in `macros.json`. Assigning a macro in **Buttons** links it to a Windows shortcut, which pauses automatically while Valorant is running. Applying a button writes only its base action.
 
-Keep your original manufacturer profiles and exports. G5Wired cannot read back or back up pre-existing manufacturer onboard macros. On `30FA:1140`, **Apply profile** writes the full template (including its macro region and Side Forward slot), which can overwrite onboard macro data. Using gameplay automation in online matches violates [Riot's Terms of Service](https://www.riotgames.com/en/terms-of-service) and risks an account ban.
+Keep your original manufacturer profiles and exports. G5Wired cannot read back or back up pre-existing manufacturer onboard macros. On `30FA:1140`, **Apply profile** writes the full template (including its macro region and Fire button slot), which can overwrite onboard macro data. Using gameplay automation in online matches violates [Riot's Terms of Service](https://www.riotgames.com/en/terms-of-service) and risks an account ban.
 
 ### A few things worth knowing
 

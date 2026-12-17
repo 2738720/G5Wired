@@ -11,7 +11,7 @@ import sys
 ROOT = Path(sys._MEIPASS) if getattr(sys, "frozen", False) else Path(__file__).resolve().parents[1]
 VID, PID = 0x30FA, 0x1140
 ALT_PID = 0x1D01
-BURST_SLOT = 4
+BURST_SLOT = 8
 # DeviceFeature.ini [Chip], decimal. Code 11 is absent.
 DPI = {
     200: 1, 400: 2, 600: 3, 800: 4, 1000: 5, 1200: 6, 1400: 7,
@@ -265,20 +265,24 @@ def apply_target(config, target):
     _apply_scoped(ALT_PID, target_blocks(config, target))
 
 
-def burst_blocks(times):
-    """Build a press-once left-button macro in the captured Forward slot."""
+def burst_blocks(times, holds=None):
+    """Build a press-once left-button macro in the Fire button slot."""
+    if holds is None:
+        holds = (20,) * len(times)
     if (not 1 <= len(times) <= 6 or times[0] != 0
+            or len(holds) != len(times)
             or any(type(t) is not int or not 0 <= t <= 10000 for t in times)
-            or any(b - a <= 5 for a, b in zip(times, times[1:]))):
+            or any(type(h) is not int or not 1 <= h <= 127 for h in holds)
+            or any(b - a <= h for (a, b), h in zip(zip(times, times[1:]), holds))):
         raise ValueError("Invalid burst timing")
 
     # DevDock 470CF5: repeat count. At 47121A the delay high bit
     # marks a press. Left-button usage F1 has a separate up event
     # encoded as F1 with that bit clear in the vendor CustomMac data.
     events = bytearray()
-    for index, time in enumerate(times):
-        gap = times[index + 1] - time - 5 if index + 1 < len(times) else 1
-        events.extend((0x85, 0xF1, (gap - 1) % 127 + 1, 0xF1))
+    for index, (time, hold) in enumerate(zip(times, holds)):
+        gap = times[index + 1] - time - hold if index + 1 < len(times) else 1
+        events.extend((0x80 | hold, 0xF1, (gap - 1) % 127 + 1, 0xF1))
         events.extend(bytes((127, 0)) * ((gap - 1) // 127))
 
     # DevDock 46FBB2–46FC90: 1 ms units, event count and data
@@ -290,16 +294,16 @@ def burst_blocks(times):
     return (
         *((0x400 + i, data[i:i + 32]) for i in range(0, len(data), 32)),
         (address, record),
-        (8 + BURST_SLOT, bytes((0x2D,))),
+        (8 + BURST_SLOT, bytes((0x0D,))),
     )
 
 
-def apply_burst(pid, times):
-    _apply_scoped(pid, burst_blocks(times))
+def apply_burst(pid, times, holds=None):
+    _apply_scoped(pid, burst_blocks(times, holds))
 
 
-def restore_forward(pid):
-    _apply_scoped(pid, ((8 + BURST_SLOT, bytes((0x25,))),))
+def restore_fire(pid):
+    _apply_scoped(pid, ((8 + BURST_SLOT, bytes((0x09,))),))
 
 
 def _apply_scoped(pid, blocks):

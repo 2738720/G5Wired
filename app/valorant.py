@@ -1,6 +1,7 @@
 """Weapon presets, preview and onboard burst controls."""
 import json
 from pathlib import Path
+import random
 from tempfile import NamedTemporaryFile
 import tkinter as tk
 
@@ -20,21 +21,44 @@ def beats(weapon, count):
     return [round(n * 1000 / rate) for n in range(min(count, magazine))]
 
 
+def jitter_cap(rate):
+    return min(8, max(3, round((1000 / rate) * 0.05)))
+
+
+def burst_plan(weapon, count, jitter=False, rng=None):
+    base = beats(weapon, count)
+    if not jitter:
+        return tuple(base), (20,) * len(base)
+    rng = rng or random.SystemRandom()
+    _, rate, _ = GUNS[weapon]
+    cap = jitter_cap(rate)
+    times = [0]
+    holds = [rng.randint(18, 24) for _ in base]
+    for i, (a, b) in enumerate(zip(base, base[1:])):
+        dt = b - a
+        extra = rng.randint(0, cap)
+        times.append(min(10000, max(times[-1] + holds[i] + 1, times[-1] + dt + extra)))
+    return tuple(times), tuple(holds)
+
+
 class PracticeSettings:
     def __init__(self, path=None):
         self.path = path or data_dir() / "valorant_profile.json"
-        self.weapon, self.key, self.count, self.auto_write = "Vandal", "Space", 3, True
+        self.weapon, self.key, self.count, self.auto_write, self.jitter = "Vandal", "Space", 3, True, True
         try:
             data = json.loads(self.path.read_text(encoding="utf8"))
             if data["weapon"] in GUNS and data["key"] in KEYS and type(data["count"]) is int and 1 <= data["count"] <= 6:
                 self.weapon, self.key, self.count = data["weapon"], data["key"], data["count"]
                 if "auto_write" in data and type(data["auto_write"]) is bool:
                     self.auto_write = data["auto_write"]
+                if "jitter" in data and type(data["jitter"]) is bool:
+                    self.jitter = data["jitter"]
         except (OSError, ValueError, KeyError, TypeError):
             pass
 
     def save(self):
-        data = dict(weapon=self.weapon, key=self.key, count=self.count, auto_write=self.auto_write)
+        data = dict(weapon=self.weapon, key=self.key, count=self.count,
+                    auto_write=self.auto_write, jitter=self.jitter)
         with NamedTemporaryFile(dir=self.path.parent, delete=False) as temp:
             temp.write(json.dumps(data).encode())
         try:
@@ -83,7 +107,7 @@ class ValorantPanel(c.CTkFrame):
         self.hint.pack(fill="x")
         hardware = c.CTkFrame(self, fg_color="transparent")
         hardware.pack(fill="x", pady=(8, 0))
-        self.auto_write = c.CTkSwitch(hardware, text="Auto-write burst to Side Forward",
+        self.auto_write = c.CTkSwitch(hardware, text="Auto-write to Fire button",
                                       command=self.toggle_auto_write,
                                       font=("Segoe UI Semibold", 13), text_color=TEXT,
                                       fg_color=FIELD, progress_color=MINT,
@@ -92,7 +116,16 @@ class ValorantPanel(c.CTkFrame):
         self.auto_write.pack(side="left")
         if app.auto_burst:
             self.auto_write.select()
-        button(hardware, "Restore Forward", app.restore_forward, 124).pack(side="right")
+        self.jitter_switch = c.CTkSwitch(hardware, text="Subtle jitter",
+                                         command=self.toggle_jitter,
+                                         font=("Segoe UI Semibold", 13), text_color=TEXT,
+                                         fg_color=FIELD, progress_color=MINT,
+                                         button_color="#151922", button_hover_color=BG,
+                                         switch_width=37, switch_height=20)
+        self.jitter_switch.pack(side="left", padx=(16, 0))
+        if app.burst_jitter:
+            self.jitter_switch.select()
+        button(hardware, "Restore Fire", app.restore_fire, 114).pack(side="right")
         button(hardware, "Write now", app.write_now, 96, True).pack(side="right", padx=(0, 8))
         self.device_status = label(self, "", 13, MUTED, wraplength=650, justify="left")
         self.device_status.pack(fill="x", pady=(4, 0))
@@ -105,10 +138,15 @@ class ValorantPanel(c.CTkFrame):
     def toggle_auto_write(self):
         self.app.toggle_auto_burst(bool(self.auto_write.get()))
 
+    def toggle_jitter(self):
+        self.app.toggle_burst_jitter(bool(self.jitter_switch.get()))
+
     def show_device_status(self, text, tone=MUTED):
         self.device_status.configure(text=text, text_color=tone)
         if bool(self.auto_write.get()) != self.app.auto_burst:
             (self.auto_write.select if self.app.auto_burst else self.auto_write.deselect)()
+        if bool(self.jitter_switch.get()) != self.app.burst_jitter:
+            (self.jitter_switch.select if self.app.burst_jitter else self.jitter_switch.deselect)()
 
     def destroy(self):
         self.cancel()
@@ -223,8 +261,9 @@ class ValorantPanel(c.CTkFrame):
         _, rate, mag = GUNS[s.weapon]
         self.times = beats(s.weapon, s.count)
         self.summary.configure(text=f"{s.weapon}   /   {rate:g} shots/s   /   {mag} rounds")
+        jitter = f"(+0–{jitter_cap(rate)} ms jitter)" if self.app.burst_jitter else "exact"
         self.hint.configure(text=f"{s.key} previews {len(self.times)} {'beat' if len(self.times)==1 else 'beats'}"
-                            f"  ·  {1000/rate:.1f} ms apart  ·  Writes onboard burst to Side Forward")
+                            f"  ·  {1000/rate:.1f} ms {jitter}  ·  Fire button onboard burst")
         self.paint_beats()
 
     def cancel(self):

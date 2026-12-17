@@ -207,43 +207,54 @@ def check():
                     print(tab, app.panel.winfo_width(), app.panel.winfo_reqwidth(),
                           app.panel.winfo_reqheight(), flush=True)
                 panel = app.panel
-                assert len(panel.rects) == 20 and panel.auto_write.get() == 1
+                assert len(panel.rects) == 20 and panel.auto_write.get() == 1 and panel.jitter_switch.get() == 1
                 with (patch.object(driver, "apply_burst") as write_burst,
-                      patch.object(driver, "restore_forward") as restore_burst):
+                      patch.object(driver, "restore_fire") as restore_burst):
                     x,y,r,b = panel.rects["Outlaw"]
                     panel.grid_view.event_generate("<Button-1>", x=(x+r)//2, y=(y+b)//2)
                     pump(lambda: app.pending is None and app.burst_request is None and app.burst_inflight is None)
-                    write_burst.assert_called_once_with(driver.PID, (0, 364))
-                    assert "Outlaw · 2 shots · Written to Side Forward" in panel.device_status.cget("text")
+                    write_burst.assert_called_once()
+                    pid, times, holds = write_burst.call_args.args
+                    assert pid == driver.PID and times[0] == 0 and 364 <= times[1] <= 372
+                    assert len(holds) == 2 and all(18 <= h <= 24 for h in holds)
+                    assert "Outlaw · 2 shots" in panel.device_status.cget("text")
+                    assert "Written to Fire button" in panel.device_status.cget("text")
                     panel.change("key", "F7")
                     app.update()
                     assert write_burst.call_count == 1
                     assert panel.times == [0, 364] and panel.settings.weapon == "Outlaw"
                     assert main.PracticeSettings().key == "F7"
+                    panel.jitter_switch.deselect()
+                    panel.toggle_jitter()
+                    pump(lambda: app.pending is None and app.burst_request is None and app.burst_inflight is None)
+                    assert not app.burst_jitter and not main.PracticeSettings().jitter
+                    assert write_burst.call_count == 2
+                    assert write_burst.call_args_list[-1].args == (driver.PID, (0, 364), (20, 20))
                     panel.change("count", 1)
                     pump(lambda: app.pending is None and app.burst_request is None and app.burst_inflight is None)
-                    assert write_burst.call_args_list[-1].args == (driver.PID, (0,))
+                    assert write_burst.call_args_list[-1].args == (driver.PID, (0,), (20,))
                     panel.auto_write.deselect()
                     panel.toggle_auto_write()
                     assert not app.auto_burst and not main.PracticeSettings().auto_write
                     vx,vy,vr,vb = panel.rects["Vandal"]
                     panel.grid_view.event_generate("<Button-1>", x=(vx+vr)//2, y=(vy+vb)//2)
                     app.update()
-                    assert write_burst.call_count == 2
+                    assert write_burst.call_count == 3
                     app.write_now()
                     pump(lambda: app.pending is None and app.burst_request is None and app.burst_inflight is None)
-                    assert write_burst.call_count == 3 and write_burst.call_args_list[-1].args == (driver.PID, (0,))
+                    assert write_burst.call_count == 4 and write_burst.call_args_list[-1].args == (driver.PID, (0,), (20,))
                     panel.change("count", 3)
                     app.update()
-                    assert write_burst.call_count == 3
-                    app.restore_forward()
+                    assert write_burst.call_count == 4
+                    app.restore_fire()
                     pump(lambda: app.pending is None and app.burst_request is None and app.burst_inflight is None)
                     restore_burst.assert_called_once_with(driver.PID)
-                    assert "Side Forward restored to normal Forward" in panel.device_status.cget("text")
+                    assert "Fire button restored to default Fire" in panel.device_status.cget("text")
                     panel.auto_write.select()
                     panel.toggle_auto_write()
                     pump(lambda: app.pending is None and app.burst_request is None and app.burst_inflight is None)
-                    assert write_burst.call_count == 4 and write_burst.call_args_list[-1].args == (driver.PID, (0, 103, 205))
+                    assert write_burst.call_count == 5
+                    assert write_burst.call_args_list[-1].args == (driver.PID, (0, 103, 205), (20, 20, 20))
                 app.tabs.set("Macros")
                 app.render("Macros")
                 app.update()
