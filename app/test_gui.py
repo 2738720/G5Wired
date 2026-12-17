@@ -176,13 +176,21 @@ def check():
                     assert app.online and app.apply_btn.cget("state") == "normal"
                     app.tabs.set("Buttons")
                     app.render("Buttons")
+                    assert app.panel.menus[3].get() == "Default · Back"
+                    assert app.panel.menus[4].get() == "Default · Forward"
+                    assert app.panel.fix_btn.cget("state") == "normal"
                     app.apply()
                     assert app.pending is None and not mouse.frames
-                    app.panel.select(8)
+                    app.panel.select(4)
                     with patch.object(driver, "apply_target") as write:
                         app.apply()
                         pump(lambda: app.pending is None)
-                        write.assert_called_once_with(app.cfg, 8)
+                        write.assert_called_once_with(app.cfg, 4)
+                    with patch.object(driver, "repair_sides") as fix:
+                        app.fix_sides()
+                        pump(lambda: app.pending is None)
+                        fix.assert_called_once_with(driver.ALT_PID)
+                    assert "fixed" not in app.panel.notice.cget("text") or "native Back / Forward" in app.panel.notice.cget("text")
                     pump(lambda: app.checking is None)
                 app.probe()
                 pump(lambda: app.pid == driver.PID)
@@ -209,7 +217,7 @@ def check():
                 panel = app.panel
                 assert len(panel.rects) == 20 and panel.auto_write.get() == 1 and panel.jitter_switch.get() == 1
                 with (patch.object(driver, "apply_burst") as write_burst,
-                      patch.object(driver, "restore_fire") as restore_burst):
+                      patch.object(driver, "restore_forward") as restore_burst):
                     x,y,r,b = panel.rects["Outlaw"]
                     panel.grid_view.event_generate("<Button-1>", x=(x+r)//2, y=(y+b)//2)
                     pump(lambda: app.pending is None and app.burst_request is None and app.burst_inflight is None)
@@ -218,7 +226,7 @@ def check():
                     assert pid == driver.PID and times[0] == 0 and 364 <= times[1] <= 372
                     assert len(holds) == 2 and all(18 <= h <= 24 for h in holds)
                     assert "Outlaw · 2 shots" in panel.device_status.cget("text")
-                    assert "Written to Fire button" in panel.device_status.cget("text")
+                    assert "Written to Side Forward" in panel.device_status.cget("text")
                     panel.change("key", "F7")
                     app.update()
                     assert write_burst.call_count == 1
@@ -246,10 +254,10 @@ def check():
                     panel.change("count", 3)
                     app.update()
                     assert write_burst.call_count == 4
-                    app.restore_fire()
+                    app.restore_forward()
                     pump(lambda: app.pending is None and app.burst_request is None and app.burst_inflight is None)
                     restore_burst.assert_called_once_with(driver.PID)
-                    assert "Fire button restored to default Fire" in panel.device_status.cget("text")
+                    assert "Side Forward restored to Forward" in panel.device_status.cget("text")
                     panel.auto_write.select()
                     panel.toggle_auto_write()
                     pump(lambda: app.pending is None and app.burst_request is None and app.burst_inflight is None)

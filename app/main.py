@@ -49,9 +49,9 @@ class App(c.CTk):
         self.burst_request = self.burst_inflight = None
         self.burst_tone = MUTED
         self.burst_status = (
-            "Auto-write on · Click any gun or shot count to write to Fire button."
+            "Auto-write on · Click any gun or shot count to write to Side Forward."
             if self.auto_burst else
-            "Auto-write is off. Turn it on or click Write now to program Fire button."
+            "Auto-write is off. Turn it on or click Write now to program Side Forward."
         )
         self.game = None
         self.exit_pending = False
@@ -76,7 +76,7 @@ class App(c.CTk):
         self.tabs.set(TABS[0])
         for index, name in enumerate(TABS, 1):
             self.bind(f"<Control-Key-{index}>", lambda _, name=name:self.tabs.activate(name, self.render))
-        label(rail, "G5 Wired    1.4.1", 12, MUTED).pack(side="bottom", anchor="w", padx=22, pady=(4, 15))
+        label(rail, "G5 Wired    1.4.2", 12, MUTED).pack(side="bottom", anchor="w", padx=22, pady=(4, 15))
         tray = button(rail, "Minimize to tray", self.minimize_to_tray)
         tray.pack(side="bottom", padx=16, fill="x", pady=(8, 10))
         self.listener_status = label(rail, "Off · Shortcuts paused", 12, MUTED)
@@ -490,11 +490,11 @@ class App(c.CTk):
             if self.online:
                 self.queue_burst()
             else:
-                self.show_burst_status("Auto-write on · Connect a supported G5 Wired to write to Fire button.")
+                self.show_burst_status("Auto-write on · Connect a supported G5 Wired to write to Side Forward.")
         else:
             if self.burst_request is not None and self.burst_request[1] is not None:
                 self.burst_request = None
-            self.show_burst_status("Auto-write is off. Click Write now to send manually or Restore Fire to reset Fire button.")
+            self.show_burst_status("Auto-write is off. Click Write now to send manually or Restore Forward to reset Side Forward.")
 
     def toggle_burst_jitter(self, enabled):
         self.burst_jitter = bool(enabled)
@@ -513,7 +513,7 @@ class App(c.CTk):
 
     def queue_burst(self):
         if not self.online:
-            self.show_burst_status("Saved locally · Connect a supported G5 Wired to write to Fire button.")
+            self.show_burst_status("Saved locally · Connect a supported G5 Wired to write to Side Forward.")
             return
         settings = self.practice_settings
         times, holds = burst_plan(settings.weapon, settings.count, jitter=self.burst_jitter)
@@ -522,16 +522,16 @@ class App(c.CTk):
             gaps = ", ".join(str(b - a) for a, b in zip(times, times[1:]))
             name += f" ({gaps} ms)"
         self.burst_request = (self.pid, times, holds, name)
-        self.show_burst_status(f"Queued {name} for Fire button…")
+        self.show_burst_status(f"Queued {name} for Side Forward…")
 
-    def restore_fire(self):
+    def restore_forward(self):
         self.save_auto_burst(False)
         if self.online:
-            self.burst_request = (self.pid, None, None, "Fire button")
-            self.show_burst_status("Restore Fire queued…")
+            self.burst_request = (self.pid, None, None, "Side Forward")
+            self.show_burst_status("Restore Forward queued…")
         else:
             self.burst_request = None
-            self.show_burst_status("Connect the mouse to restore Fire button.")
+            self.show_burst_status("Connect the mouse to restore Side Forward.")
 
     def write_burst(self):
         if not self.burst_request or self.pending or self.checking:
@@ -539,13 +539,15 @@ class App(c.CTk):
         pid, times, holds, name = self.burst_request
         self.burst_request = None
         if pid != self.pid or not self.online:
-            self.show_burst_status("Connect a supported G5 Wired to write to Fire button.")
+            self.show_burst_status("Connect a supported G5 Wired to write to Side Forward.")
             return
         self.burst_inflight = (times, name)
         self.apply_btn.configure(state="disabled", text="Applying...")
-        self.show_burst_status(f"Writing {name} to Fire button…")
+        if isinstance(self.panel, ButtonPanel):
+            self.panel.sync_sides()
+        self.show_burst_status(f"Writing {name} to Side Forward…")
         if times is None:
-            self.pending = self.pool.submit(driver.restore_fire, pid)
+            self.pending = self.pool.submit(driver.restore_forward, pid)
         else:
             self.pending = self.pool.submit(driver.apply_burst, pid, times, holds)
 
@@ -560,9 +562,21 @@ class App(c.CTk):
             self.show_burst_status(f"USB write failed · {error}", WARN)
             return
         if times is None:
-            self.show_burst_status("Fire button restored to default Fire", MINT)
+            self.show_burst_status("Side Forward restored to Forward", MINT)
         else:
-            self.show_burst_status(f"{name} · Written to Fire button", MINT)
+            self.show_burst_status(f"{name} · Written to Side Forward", MINT)
+
+    def fix_sides(self):
+        if self.pending or not self.online or self.pid != driver.ALT_PID:
+            return
+        self.burst_request = None
+        self.snapshot = self.cfg
+        self.sent = "Side buttons"
+        self.apply_btn.configure(state="disabled", text="Applying...")
+        if isinstance(self.panel, ButtonPanel):
+            self.panel.sync_sides()
+        self.note.configure(text="Fixing native Side Back & Side Forward…", text_color=MUTED)
+        self.pending = self.pool.submit(driver.repair_sides, self.pid)
 
     def apply(self):
         if self.pending or not self.online or self.tabs.get() not in TABS[:3]:
@@ -587,8 +601,10 @@ class App(c.CTk):
             return
         if self.pid == driver.PID or target == driver.BURST_SLOT:
             self.burst_request = None
-            self.show_burst_status("Apply replaces Fire button · Click a gun or Write now to re-send burst.")
+            self.show_burst_status("Apply replaces Side Forward · Click a gun or Write now to re-send burst.")
         self.apply_btn.configure(state="disabled", text="Applying...")
+        if isinstance(self.panel, ButtonPanel):
+            self.panel.sync_sides()
         self.pending = self.pool.submit(*task)
 
     def poll(self):
@@ -614,14 +630,16 @@ class App(c.CTk):
                 if not self.burst_inflight:
                     if self.online:
                         self.show_burst_status(
-                            "Auto-write on · Click any gun or shot count to write to Fire button."
+                            "Auto-write on · Click any gun or shot count to write to Side Forward."
                             if self.auto_burst else
-                            "Auto-write is off. Turn it on or click Write now to program Fire button."
+                            "Auto-write is off. Turn it on or click Write now to program Side Forward."
                         )
                     else:
-                        self.show_burst_status("Connect a supported G5 Wired to write burst macros to Fire button.")
+                        self.show_burst_status("Connect a supported G5 Wired to write burst macros to Side Forward.")
             self.sides.update(self.pid)
             if isinstance(self.panel, ButtonPanel):
+                if self.pid != previous_pid:
+                    self.panel.refresh()
                 self.panel.sync_sides()
             self.update_action()
         if self.pending and self.pending.done():
@@ -636,8 +654,12 @@ class App(c.CTk):
                     if self.snapshot != self.cfg:
                         text += "   /   Newer edits saved locally"
                     self.note.configure(text=text, text_color=MINT)
+                    if self.sent == "Side buttons" and isinstance(self.panel, ButtonPanel):
+                        self.panel.report("Side Back and Side Forward set to native Back / Forward.", False)
                 except Exception as error:
                     self.note.configure(text=str(error), text_color=WARN)
+            if isinstance(self.panel, ButtonPanel):
+                self.panel.sync_sides()
             self.probe()
         self.write_burst()
         self.after(60, self.poll)

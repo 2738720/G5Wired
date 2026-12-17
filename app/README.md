@@ -8,8 +8,8 @@ It never installs packages or checks for updates. Runtime needs no Internet.
   The 1140 reports a stage estimate. On 1D01 byte 9 cycles through seven values, so the app hides the estimate.
 - Edits save to `user_profile.json` automatically, even when disconnected.
   The first profile starts at Burst 3 (stage 5, 8000 DPI, red, 1000 Hz).
-- On USB 1D01 **Apply** writes a selected button, DPI group, polling rate or lighting group. Fire → Middle and an Ember color cycle worked on a test G5. Experimental writes could disable the mouse. The onboard profile cannot be backed up.
-- Leave one copy running for Windows Back and Forward on USB 1D01. The Side clicks switch in Buttons translates vendor input independently of Macro shortcuts. Games can ignore software-generated input.
+- On USB 1D01 **Apply** writes a selected button, DPI group, polling rate or lighting group. USB 1D01 maps physical **Side Back** to slot 6 (`0x000E`) and **Side Forward** to slot 7 (`0x000F`). Click **Fix side buttons** in **Buttons** to program native **Back (`0x04`)** and **Forward (`0x05`)** directly on the mouse so neither button cycles RGB or needs background translation.
+- After fixing native side buttons on USB 1D01, Windows Back and Forward work even with G5Wired closed. You can also toggle **Back / Forward** in **Buttons** for legacy vendor-report translation on unpatched mice.
 - On USB 1140 **Apply profile** sends a complete snapshot on a worker thread. Keep the
   mouse connected and close other mouse configuration tools during Apply.
   Changes made during Apply need a second Apply. Startup never writes.
@@ -50,12 +50,12 @@ uses `Win+Alt+K` for apps that support the Windows mute shortcut.
 
 ## Valorant burst macros
 
-Click a gun or change the shot count to preview its primary fire rhythm and, with **Auto-write to Fire button** enabled (on by default), automatically write a press-once onboard left-click burst macro to your mouse's **Fire button** (`0x0010 = 0x0D`, slot 8 record `0x00F0`, event data `0x0400`) on both `30FA:1140` and `30FA:1D01`. This lets you switch weapons mid-match with a single click—no full-profile Apply needed, and DPI, polling rate, lighting, Side Back, and Side Forward stay untouched.
+Click a gun or change the shot count to preview its primary fire rhythm and, with **Auto-write to Side Forward** enabled (on by default), automatically write a press-once onboard left-click burst macro to your mouse's **Side Forward** button (`0x000C` / `0x00C8` on `30FA:1140`; hardware slot 7 `0x000F` / `0x00E6` on `30FA:1D01`, event data `0x0400`). This lets you switch weapons mid-match with a single click—no full-profile Apply needed, and DPI, polling rate, lighting, Side Back, and Fire button stay untouched.
 
 - **Subtle jitter** (on by default) varies click holds (`18–24 ms`) and adds `+0` to `+3–8 ms` per inter-shot interval without firing earlier than the weapon's fire-rate cooldown. Turn it off for exact base timings (`20 ms` holds).
-- **Write now** sends a fresh burst for the selected weapon and shot count to Fire button immediately (even when auto-write is off) and re-rolls subtle jitter when enabled.
-- **Restore Fire** resets Fire button back to default Fire (`0x09`) and turns auto-write off.
-- **Auto-write to Fire button** and **Subtle jitter** save alongside your selected weapon, shot count, and preview key in `valorant_profile.json`. Startup never writes to the mouse automatically.
+- **Write now** sends a fresh burst for the selected weapon and shot count to Side Forward immediately (even when auto-write is off) and re-rolls subtle jitter when enabled.
+- **Restore Forward** resets Side Forward back to native Forward (`0x05`) and turns auto-write off.
+- **Auto-write to Side Forward** and **Subtle jitter** save alongside your selected weapon, shot count, and preview key in `valorant_profile.json`. Startup never writes to the mouse automatically.
 
 G5Wired still checks Windows process names every half second, including in the tray. When it detects `VALORANT.exe` or `VALORANT-Win64-Shipping.exe`, it stops playback and pauses **software** macro shortcuts and tests across apps (two consecutive checks without either process restore the switch setting). Software shortcuts also pause when the Valorant tab has focus or a process check fails. Onboard burst macros, onboard settings, and ordinary Back/Forward translation remain independent.
 

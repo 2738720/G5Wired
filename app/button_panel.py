@@ -162,11 +162,13 @@ class ButtonPanel(c.CTkFrame):
 
         footer = c.CTkFrame(self, fg_color="transparent")
         footer.pack(fill="x", pady=(8, 0))
-        button(footer, "Undo reset" if app.reset_backup else "Reset profile", app.reset, 134).pack(side="left")
-        self.sides = button(footer, "", self.toggle_sides, 245)
+        button(footer, "Undo reset" if app.reset_backup else "Reset profile", app.reset, 126).pack(side="left")
+        self.fix_btn = button(footer, "Fix side buttons", app.fix_sides, 134)
+        self.fix_btn.pack(side="left", padx=(8, 0))
+        self.sides = button(footer, "", self.toggle_sides, 185)
         self.sides.pack(side="left", padx=8)
         self.sync_sides()
-        label(footer, "Side clicks work with shortcuts off.", 13, MUTED).pack(side="right")
+        label(footer, "Native sides need no app.", 13, MUTED).pack(side="right")
         self.notice = label(self, "", 13, MUTED, wraplength=650, justify="left", height=24)
         self.notice.pack(fill="x")
         try:
@@ -184,6 +186,7 @@ class ButtonPanel(c.CTkFrame):
         self.sides.configure(text=f"Back / Forward · {state}" if active else "Native Back / Forward",
                              state="normal" if active else "disabled",
                              fg_color="#344d67" if active and state == "On" else FIELD)
+        self.fix_btn.configure(state="normal" if active and self.app.online and not self.app.pending else "disabled")
 
     def toggle_sides(self):
         sides = self.app.sides
@@ -227,6 +230,8 @@ class ButtonPanel(c.CTkFrame):
         bindings = {item["trigger"]: item["name"] for item in self.items if item["trigger"]}
         for i, action in enumerate(self.app.cfg.buttons):
             base = ACTIONS.get(self.baseline[i], "Special")
+            if self.app.pid == driver.ALT_PID and i in (3, 4):
+                base = ACTIONS[4 if i == 3 else 5]
             names = {None: f"Default · {base}", **ACTIONS}
             for code in range(29):
                 names.setdefault(code, f"Base ID {code}")
@@ -238,7 +243,9 @@ class ButtonPanel(c.CTkFrame):
                 bound = bindings.get(trigger)
                 if bound:
                     macro_names[REMOVE_MACRO] = ""
-                    if (self.baseline[i] if action is None else action) == code:
+                    effective = ((4 if i == 3 else 5) if (action is None and self.app.pid == driver.ALT_PID and i in (3, 4))
+                                 else (self.baseline[i] if action is None else action))
+                    if effective == code:
                         value = f"Macro · {bound}"
                     elif i != 8:
                         shortcut = ACTIONS[code]

@@ -11,7 +11,10 @@ import sys
 ROOT = Path(sys._MEIPASS) if getattr(sys, "frozen", False) else Path(__file__).resolve().parents[1]
 VID, PID = 0x30FA, 0x1140
 ALT_PID = 0x1D01
-BURST_SLOT = 8
+BURST_SLOT = 4
+# Verified on USB 1D01 hardware: UI order (L, M, R, Back, Forward, DPI-, Extra, DPI+, Fire)
+# maps Side Back -> slot 6 (0x000E) and Side Forward -> slot 7 (0x000F).
+ALT_BUTTON_SLOTS = (0, 1, 2, 6, 7, 5, 3, 4, 8)
 # DeviceFeature.ini [Chip], decimal. Code 11 is absent.
 DPI = {
     200: 1, 400: 2, 600: 3, 800: 4, 1000: 5, 1200: 6, 1400: 7,
@@ -226,17 +229,30 @@ def probe():
             device.close()
 
 
+def burst_slot(pid=PID):
+    if pid == PID:
+        return BURST_SLOT
+    if pid == ALT_PID:
+        return ALT_BUTTON_SLOTS[BURST_SLOT]
+    raise ValueError("Unsupported mouse")
+
+
 def target_blocks(config, target):
     """Encode only the selected fields. No header, secondary banks or trailer."""
     image = {base+i: v for base, data in segments(config) for i, v in enumerate(data)}
     if type(target) is int and 0 <= target < 9:
         if target == 0 and config.buttons[0] not in (None, 1):
             raise ValueError("Keep the primary left click assigned on USB 1D01.")
-        ranges = [(8 + target, 1)]
+        hw_slot = ALT_BUTTON_SLOTS[target]
+        action = config.buttons[target]
+        value = ((4 if target == 3 else 5) if action is None else action) if target in (3, 4) else image[8 + target]
+        ranges = [(8 + hw_slot, bytes((value,)))]
+    elif target == "SideButtons":
+        ranges = [(0x000E, bytes((0x04, 0x05)))]
     elif target == "DPI":
-        ranges = [(0x13, 1), (0x15, 5)]
+        ranges = [(0x13, None), (0x15, 5)]
     elif target == "Polling":
-        ranges = [(0x1e, 1)]
+        ranges = [(0x1e, None)]
     elif target == "Lighting":
         # DevDock 472EBD..472F00 packs seven palette enables into bits
         # 0..6 of 1D (46D652..46D683). Keep the captured high bit.
@@ -247,8 +263,14 @@ def target_blocks(config, target):
         ranges = [(0x1c, mode_len), (0x20, 18), (0x3e, 2)]
     else:
         raise ValueError("Choose a single button or settings group.")
-    return tuple((addr, bytes(image[i] for i in range(addr, addr+size)))
-                 for addr, size in ranges)
+    blocks = []
+    for addr, size in ranges:
+        if isinstance(size, (bytes, bytearray)):
+            blocks.append((addr, bytes(size)))
+        else:
+            count = 1 if size is None else size
+            blocks.append((addr, bytes(image[i] for i in range(addr, addr + count))))
+    return tuple(blocks)
 
 
 def check_target_status(status):
@@ -265,8 +287,18 @@ def apply_target(config, target):
     _apply_scoped(ALT_PID, target_blocks(config, target))
 
 
-def burst_blocks(times, holds=None):
-    """Build a press-once left-button macro in the Fire button slot."""
+def repair_sides(pid=ALT_PID):
+    if pid == ALT_PID:
+        _apply_scoped(ALT_PID, ((0x000E, bytes((0x04, 0x05))),))
+    elif pid == PID:
+        _apply_scoped(PID, ((0x000B, bytes((0x04, 0x05))),))
+    else:
+        raise ValueError("Unsupported mouse")
+
+
+def burst_blocks(times, holds=None, pid=PID):
+    """Build a press-once left-button macro in the Side Forward slot."""
+    slot = burst_slot(pid)
     if holds is None:
         holds = (20,) * len(times)
     if (not 1 <= len(times) <= 6 or times[0] != 0
@@ -289,21 +321,21 @@ def burst_blocks(times, holds=None):
     # pointer. Publish the binding only after sending the data and record.
     count = len(events) // 2
     record = bytes((0, count & 0x7F, 0, 0, 0, 0, 4, (count >> 7) & 0x3F, 0, 0))
-    address = 0xA0 + 10 * BURST_SLOT
+    address = 0xA0 + 10 * slot
     data = bytes((1, 0)) + events
     return (
         *((0x400 + i, data[i:i + 32]) for i in range(0, len(data), 32)),
         (address, record),
-        (8 + BURST_SLOT, bytes((0x0D,))),
+        (8 + slot, bytes((0x0D,))),
     )
 
 
 def apply_burst(pid, times, holds=None):
-    _apply_scoped(pid, burst_blocks(times, holds))
+    _apply_scoped(pid, burst_blocks(times, holds, pid=pid))
 
 
-def restore_fire(pid):
-    _apply_scoped(pid, ((8 + BURST_SLOT, bytes((0x09,))),))
+def restore_forward(pid):
+    _apply_scoped(pid, ((8 + burst_slot(pid), bytes((0x05,))),))
 
 
 def _apply_scoped(pid, blocks):

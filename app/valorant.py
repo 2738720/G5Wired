@@ -107,7 +107,7 @@ class ValorantPanel(c.CTkFrame):
         self.hint.pack(fill="x")
         hardware = c.CTkFrame(self, fg_color="transparent")
         hardware.pack(fill="x", pady=(8, 0))
-        self.auto_write = c.CTkSwitch(hardware, text="Auto-write to Fire button",
+        self.auto_write = c.CTkSwitch(hardware, text="Auto-write to Side Forward",
                                       command=self.toggle_auto_write,
                                       font=("Segoe UI Semibold", 13), text_color=TEXT,
                                       fg_color=FIELD, progress_color=MINT,
@@ -125,7 +125,7 @@ class ValorantPanel(c.CTkFrame):
         self.jitter_switch.pack(side="left", padx=(16, 0))
         if app.burst_jitter:
             self.jitter_switch.select()
-        button(hardware, "Restore Fire", app.restore_fire, 114).pack(side="right")
+        button(hardware, "Restore Forward", app.restore_forward, 124).pack(side="right")
         button(hardware, "Write now", app.write_now, 96, True).pack(side="right", padx=(0, 8))
         self.device_status = label(self, "", 13, MUTED, wraplength=650, justify="left")
         self.device_status.pack(fill="x", pady=(4, 0))
@@ -263,7 +263,7 @@ class ValorantPanel(c.CTkFrame):
         self.summary.configure(text=f"{s.weapon}   /   {rate:g} shots/s   /   {mag} rounds")
         jitter = f"(+0–{jitter_cap(rate)} ms jitter)" if self.app.burst_jitter else "exact"
         self.hint.configure(text=f"{s.key} previews {len(self.times)} {'beat' if len(self.times)==1 else 'beats'}"
-                            f"  ·  {1000/rate:.1f} ms {jitter}  ·  Fire button onboard burst")
+                            f"  ·  {1000/rate:.1f} ms {jitter}  ·  Side Forward onboard burst")
         self.paint_beats()
 
     def cancel(self):

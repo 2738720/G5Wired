@@ -1,3 +1,8 @@
+## G5Wired v1.4.2
+
+- **Fixed `30FA:1D01` Side Back & Side Forward hardware mapping** • Hardware testing on `30FA:1D01` revealed that **Side Back** maps to EEPROM slot 6 (`0x000E`, shipped disabled as `0x20`) and **Side Forward** maps to slot 7 (`0x000F`, shipped as `DPI Up` `0x0B` — which caused short presses to restart the RGB cycle and long presses to toggle LEDs off). Added per-PID slot mapping plus **Buttons → Fix side buttons** (`repair_sides`) so both side buttons operate natively as `Back (0x04)` / `Forward (0x05)` without LED side effects or background software.
+- **Valorant onboard bursts back on Side Forward** • **Valorant → Auto-write to Side Forward**, **Write now**, and **Restore Forward** now program Side Forward's real hardware slot (`0x000F` / `0x00E6` on `30FA:1D01`; `0x000C` / `0x00C8` on `30FA:1140`) with `18–24 ms` holds and **Subtle jitter**.
+
 ## G5Wired v1.4.1
 
 - **Fire button onboard Valorant bursts** • Fixed onboard Valorant burst macros on `30FA:1D01` (and `30FA:1140`) by targeting the hardware-verified **Fire button** (`0x0010 = 0x0D`, slot 8 record `0x00F0`), leaving **Side Back** and **Side Forward** completely untouched.
