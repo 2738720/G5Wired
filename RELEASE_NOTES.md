@@ -1,6 +1,6 @@
 ## G5Wired v1.4.3
 
-- **Hold-to-repeat Valorant bursts with full recoil reset** • Added a **Hold repeat** switch (on by default) to the **Valorant** tab using the mouse's hardware cycle-until-release flag (`0x84`) so holding **Side Forward** continuously fires bursts with each weapon's full recoil/chamber reset pause between bursts (`395 ms` Vandal 1–3 shot, `370 ms` Phantom, per-gun values across all 20 weapons) and stops cleanly on release.
+- **Hold-to-repeat Valorant bursts with full recoil reset** • Added a **Hold repeat** switch (on by default) to the **Valorant** tab using the mouse's hardware cycle-until-release binding (`0x0E` with `record[1] |= 0x80`) so holding **Side Forward** continuously fires bursts with each weapon's full recoil/chamber reset pause between bursts (`395 ms` Vandal 1–3 shot, `370 ms` Phantom, per-gun values across all 20 weapons), stops immediately on release (even mid-burst), and restarts from Shot 1 on the next press.
 - **Light inter-burst jitter** • With **Subtle jitter** on, **Hold repeat** writes 4–5 slightly varied burst cycles where every recoil-reset wait stays at or above the weapon's minimum full-reset duration (`+0` to `+8–22 ms`).
 
 ## G5Wired v1.4.2

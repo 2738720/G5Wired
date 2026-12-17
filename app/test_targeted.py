@@ -277,18 +277,22 @@ class Targeted(TestCase):
             self.assertTrue(all(base // 32 == (base + len(data) - 1) // 32 for base, data in blocks))
             raw = b"".join(data for _, data in blocks[:-2])
             self.assertEqual(raw[:2], b"\x01\x00")
-            self.assertEqual(blocks[-1], (btn_addr, b"\x0d"))
+            self.assertEqual(blocks[-1], (btn_addr, b"\x0e"))
             r_addr, record = blocks[-2]
             self.assertEqual(r_addr, rec_addr)
-            self.assertEqual(record[6], 0x84)
+            self.assertEqual(record[6], 0x04)
             event_count = (len(raw) - 2) // 2
-            self.assertEqual(record[1] | (record[7] << 7), event_count)
+            self.assertEqual(record[1], 0x80 | (event_count & 0x7F))
+            self.assertEqual((record[1] & 0x7F) | (record[7] << 7), event_count)
 
         # Verify 395 ms reset on 20 ms last hold -> gap = 375 -> (121, F1) + 2x (127, 00).
         single = driver.burst_cycles_blocks((((0,), (20,), 395),), pid=driver.ALT_PID, hold_repeat=True)
         self.assertEqual(single[0][1], bytes.fromhex("01 00 94 f1 79 f1 7f 00 7f 00"))
-        self.assertEqual(single[1], (0xE6, bytes.fromhex("00 04 00 00 00 00 84 00 00 00")))
-        self.assertEqual(driver.burst_cycles_blocks((((0,), (20,), 395),), pid=driver.ALT_PID, hold_repeat=False)[1][1][6], 0x04)
+        self.assertEqual(single[1], (0xE6, bytes.fromhex("00 84 00 00 00 00 04 00 00 00")))
+        self.assertEqual(single[2], (0x0F, b"\x0e"))
+        once = driver.burst_cycles_blocks((((0,), (20,), 395),), pid=driver.ALT_PID, hold_repeat=False)
+        self.assertEqual(once[1], (0xE6, bytes.fromhex("00 04 00 00 00 00 04 00 00 00")))
+        self.assertEqual(once[2], (0x0F, b"\x0d"))
 
         for bad in ((), (cycles[0],) * 7, (((0,), (20,), 20),), (((0,), (20,), 10001),)):
             with self.assertRaises(ValueError):

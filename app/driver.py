@@ -296,9 +296,6 @@ def repair_sides(pid=ALT_PID):
         raise ValueError("Unsupported mouse")
 
 
-HOLD_REPEAT_FLAG = 0x80
-
-
 def _encode_shot_events(times, holds, end_wait_ms, events):
     if holds is None:
         holds = (20,) * len(times)
@@ -320,20 +317,22 @@ def _encode_shot_events(times, holds, end_wait_ms, events):
 
 
 def _pack_burst_blocks(events, pid, *, hold_repeat=False):
-    # DevDock 46FBB2–46FC90: 1 ms units, event count, flags (0x84 cycle-until-release,
-    # 0x04 press-once) and data pointer. Publish the binding only after data and record.
+    # DevDock 43E61C / 46FAF7 / 474113: rptType 2 (CycleUntilRelease) sets
+    # record[1] bit 7, record[6]=0x04 and button binding 0x0E; press-once uses 0x0D.
+    # Publish the binding only after sending data and record.
     slot = burst_slot(pid)
     data = bytes((1, 0)) + events
     if len(data) > 1024:
         raise ValueError("Burst macro exceeds onboard storage")
     count = len(events) // 2
-    flag = (HOLD_REPEAT_FLAG if hold_repeat else 0) | 0x04
-    record = bytes((0, count & 0x7F, 0, 0, 0, 0, flag, (count >> 7) & 0x3F, 0, 0))
+    rec1 = (0x80 if hold_repeat else 0) | (count & 0x7F)
+    record = bytes((0, rec1, 0, 0, 0, 0, 0x04, (count >> 7) & 0x3F, 0, 0))
     address = 0xA0 + 10 * slot
+    action = 0x0E if hold_repeat else 0x0D
     return (
         *((0x400 + i, data[i:i + 32]) for i in range(0, len(data), 32)),
         (address, record),
-        (8 + slot, bytes((0x0D,))),
+        (8 + slot, bytes((action,))),
     )
 
 
