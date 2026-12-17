@@ -1,0 +1,4 @@
+hidapi==0.16.0
+customtkinter==5.2.2
+pynput==1.8.2
+pystray==0.19.5

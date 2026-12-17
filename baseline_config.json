@@ -1,0 +1,165 @@
+{
+  "capture": "g5_capture.pcapng",
+  "capture_sha256": "62a7de1dfc48676ad943f200b3e888cb4bfe217774246ea57b6927a615752d1a",
+  "device": {
+    "vid": "0x30FA",
+    "pid": "0x1140",
+    "usb_bus": 3,
+    "usb_address": 2,
+    "interface": 1
+  },
+  "baseline_memory_snapshot": null,
+  "baseline_memory_bytes_observed": 0,
+  "baseline_memory_reason": "The capture contains no address-indexed configuration readback.",
+  "earliest_device_feature_reply": {
+    "classification": "Pre-apply Feature 0x07 reply with unverified field meanings",
+    "request_frame": 32131,
+    "response_frame": 32132,
+    "request_setup_hex": "A1 01 07 03 01 00 10 00",
+    "length": 16,
+    "bytes_hex": "07 00 60 09 36 00 07 6F 62 03 00 1F 03 00 00 08"
+  },
+  "first_apply_host_write_image": {
+    "classification": "Sparse host-to-device writes in capture order",
+    "first_set_report_frame": 32133,
+    "last_set_report_completion_frame": 35562,
+    "byte_count": 697,
+    "segments": [
+      {
+        "start_address": "0x0000",
+        "length": 2,
+        "bytes_hex": "5A 03"
+      },
+      {
+        "start_address": "0x0007",
+        "length": 25,
+        "bytes_hex": "00 21 22 23 24 3F 2C 20 0B 09 00 00 30 08 6A DF 28 18 3F 64 00 A3 FF 01 00"
+      },
+      {
+        "start_address": "0x0020",
+        "length": 32,
+        "bytes_hex": "00 02 DF EF 5F 00 00 FF 41 FD 10 DF 00 FF FF FF 10 10 47 30 00 00 00 00 00 00 0F 00 00 00 00 00"
+      },
+      {
+        "start_address": "0x0040",
+        "length": 32,
+        "bytes_hex": "00 00 00 E1 21 22 23 24 25 2C 20 0B 09 00 00 00 21 22 23 24 25 2C 20 0B 09 00 00 00 00 00 00 00"
+      },
+      {
+        "start_address": "0x0060",
+        "length": 27,
+        "bytes_hex": "21 22 23 24 25 2C 20 0B 09 00 00 00 00 00 10 04 18 04 20 04 28 04 01 00 00 30 04"
+      },
+      {
+        "start_address": "0x007F",
+        "length": 1,
+        "bytes_hex": "02"
+      },
+      {
+        "start_address": "0x0098",
+        "length": 6,
+        "bytes_hex": "40 00 00 00 00 00"
+      },
+      {
+        "start_address": "0x00A0",
+        "length": 32,
+        "bytes_hex": "00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00"
+      },
+      {
+        "start_address": "0x00C0",
+        "length": 32,
+        "bytes_hex": "00 00 00 00 00 00 00 00 00 82 00 00 00 00 04 00 82 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00"
+      },
+      {
+        "start_address": "0x00E0",
+        "length": 32,
+        "bytes_hex": "00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00"
+      },
+      {
+        "start_address": "0x0100",
+        "length": 32,
+        "bytes_hex": "00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00"
+      },
+      {
+        "start_address": "0x0120",
+        "length": 32,
+        "bytes_hex": "00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00"
+      },
+      {
+        "start_address": "0x0140",
+        "length": 32,
+        "bytes_hex": "00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00"
+      },
+      {
+        "start_address": "0x0160",
+        "length": 32,
+        "bytes_hex": "00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00"
+      },
+      {
+        "start_address": "0x0180",
+        "length": 32,
+        "bytes_hex": "00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00"
+      },
+      {
+        "start_address": "0x01A0",
+        "length": 32,
+        "bytes_hex": "00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00"
+      },
+      {
+        "start_address": "0x01C0",
+        "length": 32,
+        "bytes_hex": "00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00"
+      },
+      {
+        "start_address": "0x01E0",
+        "length": 32,
+        "bytes_hex": "00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00"
+      },
+      {
+        "start_address": "0x0200",
+        "length": 32,
+        "bytes_hex": "00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00"
+      },
+      {
+        "start_address": "0x0220",
+        "length": 32,
+        "bytes_hex": "00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00"
+      },
+      {
+        "start_address": "0x0240",
+        "length": 32,
+        "bytes_hex": "00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00"
+      },
+      {
+        "start_address": "0x0260",
+        "length": 32,
+        "bytes_hex": "00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00"
+      },
+      {
+        "start_address": "0x0280",
+        "length": 32,
+        "bytes_hex": "00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00"
+      },
+      {
+        "start_address": "0x02A0",
+        "length": 32,
+        "bytes_hex": "00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00"
+      },
+      {
+        "start_address": "0x02C0",
+        "length": 16,
+        "bytes_hex": "00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00"
+      },
+      {
+        "start_address": "0x0400",
+        "length": 10,
+        "bytes_hex": "01 00 85 F1 05 F6 00 00 E2 FF"
+      },
+      {
+        "start_address": "0x0F80",
+        "length": 2,
+        "bytes_hex": "00 00"
+      }
+    ]
+  }
+}

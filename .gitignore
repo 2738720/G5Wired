@@ -1,0 +1,11 @@
+/.venv/
+/.buildenv/
+/tmp_*/
+/build/
+/dist/
+/*.spec
+/*.log
+/*.pcapng
+/phase1_audit.md
+/app/macros.json
+__pycache__/
