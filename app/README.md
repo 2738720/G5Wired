@@ -50,13 +50,15 @@ uses `Win+Alt+K` for apps that support the Windows mute shortcut.
 
 ## Valorant burst macros
 
-Click any of the 12 active tap/burst guns (Sidearms except Shorty, SMGs, and Rifles) or change its shot count to preview its primary fire rhythm and, with **Auto-write** enabled (on by default), automatically write an onboard left-click burst macro to your mouse's **Side Forward** button (`0x000C` / `0x00C8` on `30FA:1140`; hardware slot 7 `0x000F` / `0x00E6` on `30FA:1D01`, event data `0x0400`). **Shorty**, **Shotguns**, **Sniper rifles**, and **Machine guns** are grayed out. Each active gun enforces its accurate burst ceiling (`Sheriff`/`Bandit` locked to `1`, `Classic`/`Ghost`/`Guardian`/`Warden` max `2`, `Vandal`/`Bulldog`/`Frenzy`/`Stinger` max `3`, `Phantom`/`Spectre` max `4`) and remembers your chosen shot count separately (`Vandal` defaults to `2`, `Phantom`/`Spectre` to `3`, `Sheriff`/`Bandit`/`Guardian` to `1`). DPI, polling rate, lighting, Side Back, and Fire button stay untouched.
+Click any of the 12 active tap or burst guns (sidearms except Shorty, SMGs and rifles) or change the shot count to preview the timing and write an onboard left-click burst macro to **Side Forward**. Shorty, Shotguns, Sniper rifles and Machine guns are grayed out. Side Back, Fire, DPI, polling rate and lighting stay untouched.
 
-- **Hold repeat** (on by default, hardware cycle-until-release `0x0E` with `record[1] |= 0x80`) repeats the burst continuously while you hold **Side Forward**, waiting each weapon's full recoil reset time between bursts (`770 ms` Sheriff, `420 ms` Bandit, `395 ms` 2-shot Vandal, `370 ms` 3-shot Phantom, plus extra reset padding on multi-shot semi-auto or 4-shot bursts), stopping immediately on release (even mid-burst), and restarting from shot 1 on the next press. Turn it off for a single press-once burst (`0x0D`).
-- **Subtle jitter** (on by default) varies click holds (`18–24 ms`), inter-shot intervals (`+0` to `+3–8 ms`), and inter-burst reset waits (`+0` to `+8–22 ms`, always strictly above the minimum full-reset time) across 4–5 repeating cycles. Turn it off for exact base timings (`20 ms` holds).
-- **Write now** sends a fresh macro for the selected weapon and shot count to Side Forward immediately (even when Auto-write is off) and re-rolls subtle jitter when enabled.
-- **Restore Forward** resets Side Forward back to native Forward (`0x05`) and turns Auto-write off.
-- **Auto-write**, **Hold repeat**, and **Subtle jitter** save alongside your selected weapon, per-weapon shot counts, and preview key in `valorant_profile.json`. Startup never writes to the mouse automatically.
+Each gun enforces a burst limit before recoil and bloom take over and remembers its own shot count: `Sheriff` and `Bandit` are locked to `1`, `Classic`, `Ghost`, `Guardian` and `Warden` cap at `2`, `Vandal`, `Bulldog`, `Frenzy` and `Stinger` cap at `3` (`Vandal` defaults to `2`), and `Phantom` and `Spectre` cap at `4` (default `3`).
+
+- **Hold repeat** (on by default) keeps bursting while you hold Side Forward, waiting for each gun's full recoil reset between bursts (`770 ms` on Sheriff, `420 ms` on Bandit, `395 ms` on 2-shot Vandal, `370 ms` on 3-shot Phantom). Letting go stops it right away, even mid-burst. Turn it off for one burst per click.
+- **Subtle jitter** (on by default) slightly varies click holds (`18-24 ms`), shot gaps and reset waits across cycles while always staying above the minimum reset time. Turn it off for exact base timings.
+- **Write now** sends a fresh copy right away (even if Auto-write is off) and re-rolls jitter.
+- **Restore Forward** sets Side Forward back to normal Forward and turns Auto-write off.
+- **Auto-write**, **Hold repeat** and **Subtle jitter** save alongside your selected weapon, per-weapon shot counts and preview key in `valorant_profile.json`. Startup never writes to the mouse.
 
 G5Wired still checks Windows process names every half second, including in the tray. When it detects `VALORANT.exe` or `VALORANT-Win64-Shipping.exe`, it stops playback and pauses **software** macro shortcuts and tests across apps (two consecutive checks without either process restore the switch setting). Software shortcuts also pause when the Valorant tab has focus or a process check fails. Onboard burst macros, onboard settings, and ordinary Back/Forward translation remain independent.
 

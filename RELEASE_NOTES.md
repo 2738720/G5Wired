@@ -1,18 +1,15 @@
 ## G5Wired v1.4.4
 
-- **Per-weapon accurate shot limits** • Enforced each gun's accurate burst ceiling before recoil and spread break off target based on current Valorant weapon tuning (Patch 11.08 / 13.00 / 13.11): `Sheriff` and `Bandit` are locked to `1` shot, `Classic`, `Ghost`, `Guardian`, and `Warden` cap at `2` shots, `Vandal`, `Bulldog`, `Frenzy`, and `Stinger` cap at `3` shots, and `Phantom` and `Spectre` cap at `4` shots. Shot counts are remembered per weapon with tuned defaults (`Vandal` `2`, `Phantom`/`Spectre` `3`, `Sheriff`/`Bandit`/`Guardian` `1`).
-- **Recalibrated full-reset timings** • Updated **Sheriff** full recoil reset to `750 ms` (`770 ms` pause between shots so consecutive taps stay at first-bullet accuracy instead of compounding firing error), updated **Bandit** (`400 ms` per Patch 13.00), **Classic** (`280 ms`), **Ghost** (`330 ms`), **Frenzy** (`300 ms`), and **Stinger** (`325 ms`), and added multi-shot recovery padding for semi-auto and slower rifles.
-- **Grayed-out non-macro weapons** • Grayed out and disabled selection for **Shorty**, **Shotguns** (`Bucky`, `Judge`), **Sniper rifles** (`Marshal`, `Outlaw`, `Operator`), and **Machine guns** (`Ares`, `Odin`) in the **Valorant** tab while preserving the 4-column buy-menu layout.
+- Fixed the side buttons on USB 1D01. Out of the box Side Back did nothing and Side Forward cycled the RGB (or turned the light off if held) because 1D01 puts them on different slots. Click **Fix side buttons** in **Buttons** once to make both work as normal Back and Forward everywhere, even with G5Wired closed.
+- Moved Valorant onboard bursts back onto **Side Forward** instead of the Fire button, and restored the Fire button to normal.
+- Added **Hold repeat** (on by default). Hold Side Forward to keep bursting with a full recoil reset pause between bursts, and let go anytime to stop right away instead of finishing the burst. Turn it off if you just want one burst per click.
+- Added light jitter to the reset pauses too, always staying above each gun's minimum reset time so it feels natural without hurting accuracy.
+- Added per-gun shot caps based on when each weapon starts blooming, and remembered your shot count per gun. Sheriff and Bandit are locked to 1 shot with proper reset pauses (770 ms on Sheriff, 420 ms on Bandit), Vandal defaults to 2 (max 3), Phantom and Spectre go up to 4, and the rest cap at 2 or 3.
+- Grayed out Shotguns (including Shorty), Snipers and Machine guns in the Valorant tab since burst macros aren't useful on them.
 
-## G5Wired v1.4.3
+Using gameplay automation in online matches violates [Riot's Terms of Service](https://www.riotgames.com/en/terms-of-service) and risks an account ban.
 
-- **Hold-to-repeat Valorant bursts with full recoil reset** • Added a **Hold repeat** switch (on by default) to the **Valorant** tab using the mouse's hardware cycle-until-release binding (`0x0E` with `record[1] |= 0x80`) so holding **Side Forward** continuously fires bursts with each weapon's full recoil/chamber reset pause between bursts (`395 ms` Vandal 1–3 shot, `370 ms` Phantom, per-gun values across all 20 weapons), stops immediately on release (even mid-burst), and restarts from Shot 1 on the next press.
-- **Light inter-burst jitter** • With **Subtle jitter** on, **Hold repeat** writes 4–5 slightly varied burst cycles where every recoil-reset wait stays at or above the weapon's minimum full-reset duration (`+0` to `+8–22 ms`).
-
-## G5Wired v1.4.2
-
-- **Fixed `30FA:1D01` Side Back & Side Forward hardware mapping** • Hardware testing on `30FA:1D01` revealed that **Side Back** maps to EEPROM slot 6 (`0x000E`, shipped disabled as `0x20`) and **Side Forward** maps to slot 7 (`0x000F`, shipped as `DPI Up` `0x0B` — which caused short presses to restart the RGB cycle and long presses to toggle LEDs off). Added per-PID slot mapping plus **Buttons → Fix side buttons** (`repair_sides`) so both side buttons operate natively as `Back (0x04)` / `Forward (0x05)` without LED side effects or background software.
-- **Valorant onboard bursts back on Side Forward** • **Valorant → Auto-write to Side Forward**, **Write now**, and **Restore Forward** now program Side Forward's real hardware slot (`0x000F` / `0x00E6` on `30FA:1D01`; `0x000C` / `0x00C8` on `30FA:1140`) with `18–24 ms` holds and **Subtle jitter**.
+**Upgrade** • Quit G5Wired from the tray and run [G5Wired-Setup-x64.exe](https://github.com/2738720/G5Wired/releases/download/v1.4.4/G5Wired-Setup-x64.exe) in the existing folder. For portable use, extract [G5Wired-Portable-x64.zip](https://github.com/2738720/G5Wired/releases/download/v1.4.4/G5Wired-Portable-x64.zip) to a fresh folder and copy over your `user_profile.json`, `macros.json` and `valorant_profile.json`. Windows x64 binaries are unsigned. Checksums are in `SHA256SUMS.txt`.
 
 ## G5Wired v1.4.1
 
