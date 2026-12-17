@@ -30,12 +30,19 @@ class PracticeTests(unittest.TestCase):
         with TemporaryDirectory() as folder:
             path = Path(folder)/"practice.json"
             settings = PracticeSettings(path)
-            settings.weapon, settings.count, settings.key = "Operator", 4, "F9"
+            self.assertTrue(settings.auto_write)
+            settings.weapon, settings.count, settings.key, settings.auto_write = "Operator", 4, "F9", False
             settings.save()
             self.assertEqual(vars(PracticeSettings(path)),vars(settings))
+            path.write_text('{"weapon":"Phantom","key":"F6","count":2}')
+            loaded = PracticeSettings(path)
+            self.assertEqual((loaded.weapon, loaded.key, loaded.count, loaded.auto_write), ("Phantom", "F6", 2, True))
+            path.write_text('{"weapon":"Phantom","key":"F6","count":2,"auto_write":"yes"}')
+            self.assertTrue(PracticeSettings(path).auto_write)
             for data in ("{", "null", '{"weapon":[]}', '{"weapon":"Bad"}'):
                 path.write_text(data)
-                self.assertEqual(PracticeSettings(path).weapon,"Vandal")
+                recovered = PracticeSettings(path)
+                self.assertEqual((recovered.weapon, recovered.auto_write), ("Vandal", True))
 
     def setUp(self):
         backend = Mock()

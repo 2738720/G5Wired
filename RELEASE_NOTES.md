@@ -1,3 +1,13 @@
+## G5Wired v1.4.0
+
+- **Valorant onboard burst macros** • Clicking any of the 20 weapons or changing the shot count in the **Valorant** tab now auto-writes a press-once left-click burst macro directly to your mouse's **Side Forward** button (`30FA:1140` and `30FA:1D01`), making it easy to switch weapons mid-match without leaving the tab or overwriting DPI, polling, or RGB settings.
+- **Burst controls** • Added a **Write now** button for manual uploads, **Restore Forward** to reset Side Forward back to normal Forward, and a persistent **Auto-write burst to Side Forward** toggle (on by default; startup never writes automatically).
+- **Scoped 1D01 support & UI updates (since v1.0.1)** • Matching `30FA:1D01` devices can apply individual buttons, DPI stages, polling rate, or lighting, and translate Windows Back/Forward side clicks while G5Wired runs. Added the persistent sidebar with live device status and Macro shortcuts toggle, color gradients, Mouse Lab, and Middle/Fire swipe shortcuts.
+
+**Existing onboard macros & Riot ToS** • Custom software macros in the **Macros** tab still run in Windows and pause while Valorant runs. Onboard burst writes target macro slot 4 (`0x0400` / `0x00C8`) and Side Forward (`0x000C`); USB 1140 full-profile Apply can overwrite manufacturer macro data. There is no onboard backup or restore. Using gameplay automation in online matches violates [Riot's Terms of Service](https://www.riotgames.com/en/terms-of-service) and risks an account ban.
+
+**Upgrade** • Quit G5Wired from the tray and run [G5Wired-Setup-x64.exe](https://github.com/2738720/G5Wired/releases/download/v1.4.0/G5Wired-Setup-x64.exe) in the existing folder. For portable use, extract [G5Wired-Portable-x64.zip](https://github.com/2738720/G5Wired/releases/download/v1.4.0/G5Wired-Portable-x64.zip) to a fresh folder and copy over your `user_profile.json`, `macros.json`, and `valorant_profile.json`. Windows x64 binaries are unsigned. Checksums are in `SHA256SUMS.txt`.
+
 ## G5Wired v1.3.0
 
 - The new sidebar keeps device status and Macro shortcuts visible across tabs.

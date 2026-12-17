@@ -48,32 +48,25 @@ stop playback, or quit. Macros run locally through Windows input and use no
 onboard macro storage. The starter presets ship unbound. The microphone preset
 uses `Win+Alt+K` for apps that support the Windows mute shortcut.
 
-## Valorant practice
+## Valorant burst macros
 
-Click a gun to preview its primary fire rhythm. Pick a shot count and press
-the selected key while this tab has focus to replay the lights. Your gun,
-key and count are saved in `valorant_profile.json` alongside your profile.
-The tab sends no game input and leaves existing macro assignments intact.
+Click a gun or change the shot count to preview its primary fire rhythm and, with **Auto-write burst to Side Forward** enabled (on by default), automatically write a press-once onboard left-click burst macro to your mouse's **Side Forward** button on both `30FA:1140` and `30FA:1D01`. This lets you switch weapons mid-match with a single click—no full-profile Apply needed, and DPI, polling rate, lighting, and other buttons stay untouched.
 
-G5Wired checks Windows process names every half second, including in the tray.
-When it detects VALORANT.exe or VALORANT-Win64-Shipping.exe, it stops playback
-and pauses macro shortcuts and tests across apps. Two consecutive checks
-without either process restore the switch setting. Shortcuts also pause when
-the preview tab has focus or a process check fails. Onboard settings and
-ordinary Back and Forward translation remain independent.
+- **Write now** sends the selected weapon and shot count to Side Forward immediately (even when auto-write is off).
+- **Restore Forward** resets Side Forward back to normal Forward (`0x25`) and turns auto-write off.
+- **Auto-write burst to Side Forward** saves its state alongside your selected weapon, shot count, and preview key in `valorant_profile.json`. Startup never writes to the mouse automatically.
 
-The visual beats start at zero and use the nearest millisecond to
-`shot index × 1000 / primary rounds per second`, capped at magazine size.
-These are estimates. They do not model recoil, accuracy, ADS or rate changes.
-See [weapon stats](https://valorant.gs/weapons/) and [Riot patch 13.11](https://playvalorant.com/en-us/news/game-updates/valorant-patch-notes-13-11/).
-Process checks can lag or miss renamed executables. [Riot’s Terms](https://www.riotgames.com/en/terms-of-service)
-prohibit unauthorized automation.
+G5Wired still checks Windows process names every half second, including in the tray. When it detects `VALORANT.exe` or `VALORANT-Win64-Shipping.exe`, it stops playback and pauses **software** macro shortcuts and tests across apps (two consecutive checks without either process restore the switch setting). Software shortcuts also pause when the Valorant tab has focus or a process check fails. Onboard burst macros, onboard settings, and ordinary Back/Forward translation remain independent.
+
+The burst timings start at zero and use the nearest millisecond to `shot index × 1000 / primary rounds per second`, capped at magazine size. These are estimates and do not model recoil, accuracy, ADS, or rate changes. See [weapon stats](https://valorant.gs/weapons/) and [Riot patch 13.11](https://playvalorant.com/en-us/news/game-updates/valorant-patch-notes-13-11/). Process checks can lag or miss renamed executables. [Riot's Terms](https://www.riotgames.com/en/terms-of-service) prohibit unauthorized automation.
 
 ## Local checks
 
-From the project root run `.venv\Scripts\python.exe app\test_parity.py` and
-`.venv\Scripts\python.exe app\test_gui.py`. Both use simulated HID.
-Run `.venv\Scripts\python.exe app\test_macros.py` for local macro tests.
+From the project root run `.venv\Scripts\python.exe app\test_parity.py`,
+`.venv\Scripts\python.exe app\test_macros.py`,
+`.venv\Scripts\python.exe -m unittest discover -s app -p "test_targeted.py" -v`,
+`.venv\Scripts\python.exe -m unittest discover -s app -p "test_valorant.py" -v`, and
+`.venv\Scripts\python.exe app\test_gui.py`. All use simulated HID.
 The parity test uses the included G5 transfer fixture when the original capture is absent.
 For offline reinstalls use compatible local wheels and pip with
 `--no-index --find-links PATH_TO_WHEELS -r app\requirements.txt`.

@@ -3,12 +3,14 @@ from dataclasses import replace
 from unittest import TestCase
 from unittest.mock import patch, Mock
 
+import arsenal
 import driver
 import macros
 import profiles
 from side_buttons import SideButtons
 from macro_runtime import Runtime
 from studio import gradient
+from valorant import beats
 
 STATUS = bytes.fromhex("07 00 60 09 19 00 03 2f 21 01 00 dc 02 00 00 08 20 5a a5") + bytes(13)
 
@@ -164,3 +166,79 @@ class Targeted(TestCase):
             self.assertEqual(len(set(colors)), 7)
             self.assertEqual(profiles.palette(cfg, preview=True)[1],
                              [tuple((15-c)*17 for c in color) for color in colors])
+
+    def test_burst_blocks_and_apply(self):
+        for gun in arsenal.GUNS:
+            for count in range(1, 7):
+                with self.subTest(gun=gun, count=count):
+                    times = tuple(beats(gun, count))
+                    blocks = driver.burst_blocks(times)
+                    self.assertTrue(all(base // 32 == (base + len(data) - 1) // 32 for base, data in blocks))
+                    data_blocks = blocks[:-2]
+                    self.assertEqual([base for base, _ in data_blocks],
+                                     [0x400 + 32 * i for i in range(len(data_blocks))])
+                    raw = b"".join(data for _, data in data_blocks)
+                    events = raw[2:]
+                    self.assertEqual(raw[:2], b"\x01\x00")
+                    self.assertEqual(len(events) % 2, 0)
+                    record_addr, record = blocks[-2]
+                    self.assertEqual(record_addr, 0xA0 + 10 * driver.BURST_SLOT)
+                    self.assertEqual(len(record), 10)
+                    self.assertEqual(record[0], 0)
+                    self.assertEqual(record[6], 4)
+                    self.assertEqual(record[1] | (record[7] << 7), len(events) // 2)
+                    self.assertEqual(blocks[-1], (8 + driver.BURST_SLOT, b"\x2d"))
+
+        self.assertEqual(
+            driver.burst_blocks((0,)),
+            ((0x400, bytes.fromhex("01 00 85 f1 01 f1")),
+             (0xC8, bytes.fromhex("00 02 00 00 00 00 04 00 00 00")),
+             (0x0C, bytes.fromhex("2d"))),
+        )
+        self.assertEqual(
+            driver.burst_blocks((0, 103, 205)),
+            ((0x400, bytes.fromhex("01 00 85 f1 62 f1 85 f1 61 f1 85 f1 01 f1")),
+             (0xC8, bytes.fromhex("00 06 00 00 00 00 04 00 00 00")),
+             (0x0C, bytes.fromhex("2d"))),
+        )
+        self.assertEqual(driver.burst_blocks((0, 132))[0][1], bytes.fromhex("01 00 85 f1 7f f1 85 f1 01 f1"))
+        self.assertEqual(driver.burst_blocks((0, 133))[0][1], bytes.fromhex("01 00 85 f1 01 f1 7f 00 85 f1 01 f1"))
+        self.assertEqual(driver.burst_blocks((0, 259))[0][1], bytes.fromhex("01 00 85 f1 7f f1 7f 00 85 f1 01 f1"))
+        op_blocks = driver.burst_blocks(beats("Operator", 5))
+        self.assertGreater(len(op_blocks[:-2]), 1)
+
+        for bad in ([], [10], [0, 5], [0, 10001], [0, 100, 200, 300, 400, 500, 600]):
+            with self.assertRaises(ValueError):
+                driver.burst_blocks(bad)
+
+        pid_status = bytes([7]) + bytes(8) + bytes([3]) + bytes(6)
+        for pid, pre_status in ((driver.PID, pid_status), (driver.ALT_PID, STATUS)):
+            with patch.object(driver, "_open_collection") as op, patch.object(driver, "sleep"):
+                device = op.return_value
+                device.get_feature_report.side_effect = [pre_status, pre_status[:16]]
+                device.send_feature_report.return_value = 8
+                driver.apply_burst(pid, (0, 103, 205))
+                op.assert_called_once_with(pid)
+                device.close.assert_called_once()
+                self.assertEqual(device.get_feature_report.call_args_list[0].args,
+                                 (7, 32 if pid == driver.ALT_PID else 16))
+                self.assertEqual(device.get_feature_report.call_args_list[1].args, (7, 16))
+                self.assertEqual([call.args[0] for call in device.send_feature_report.call_args_list],
+                                 list(driver._frames(driver.burst_blocks((0, 103, 205)))))
+
+        for pid, pre_status in ((driver.PID, pid_status), (driver.ALT_PID, STATUS)):
+            with patch.object(driver, "_open_collection") as op, patch.object(driver, "sleep"):
+                device = op.return_value
+                device.get_feature_report.side_effect = [pre_status, pre_status[:16]]
+                device.send_feature_report.return_value = 8
+                driver.restore_forward(pid)
+                self.assertEqual([call.args[0] for call in device.send_feature_report.call_args_list],
+                                 list(driver._frames(((8 + driver.BURST_SLOT, b"\x25"),))))
+
+        with self.assertRaises(ValueError):
+            driver.apply_burst(0x9999, (0,))
+        with patch.object(driver, "_open_collection") as op:
+            op.return_value.get_feature_report.return_value = bytes(16)
+            with self.assertRaises(OSError):
+                driver.apply_burst(driver.PID, (0,))
+            op.return_value.send_feature_report.assert_not_called()

@@ -11,6 +11,7 @@ import sys
 ROOT = Path(sys._MEIPASS) if getattr(sys, "frozen", False) else Path(__file__).resolve().parents[1]
 VID, PID = 0x30FA, 0x1140
 ALT_PID = 0x1D01
+BURST_SLOT = 4
 # DeviceFeature.ini [Chip], decimal. Code 11 is absent.
 DPI = {
     200: 1, 400: 2, 600: 3, 800: 4, 1000: 5, 1200: 6, 1400: 7,
@@ -261,11 +262,57 @@ def check_target_status(status):
 
 def apply_target(config, target):
     """Experimental 1D01 operation. Never fall back to a full profile."""
-    frames = _frames(target_blocks(config, target))
-    device = _open_collection(ALT_PID)
+    _apply_scoped(ALT_PID, target_blocks(config, target))
+
+
+def burst_blocks(times):
+    """Build a press-once left-button macro in the captured Forward slot."""
+    if (not 1 <= len(times) <= 6 or times[0] != 0
+            or any(type(t) is not int or not 0 <= t <= 10000 for t in times)
+            or any(b - a <= 5 for a, b in zip(times, times[1:]))):
+        raise ValueError("Invalid burst timing")
+
+    # DevDock 470CF5: repeat count. At 47121A the delay high bit
+    # marks a press. Left-button usage F1 has a separate up event
+    # encoded as F1 with that bit clear in the vendor CustomMac data.
+    events = bytearray()
+    for index, time in enumerate(times):
+        gap = times[index + 1] - time - 5 if index + 1 < len(times) else 1
+        events.extend((0x85, 0xF1, (gap - 1) % 127 + 1, 0xF1))
+        events.extend(bytes((127, 0)) * ((gap - 1) // 127))
+
+    # DevDock 46FBB2–46FC90: 1 ms units, event count and data
+    # pointer. Publish the binding only after sending the data and record.
+    count = len(events) // 2
+    record = bytes((0, count & 0x7F, 0, 0, 0, 0, 4, (count >> 7) & 0x3F, 0, 0))
+    address = 0xA0 + 10 * BURST_SLOT
+    data = bytes((1, 0)) + events
+    return (
+        *((0x400 + i, data[i:i + 32]) for i in range(0, len(data), 32)),
+        (address, record),
+        (8 + BURST_SLOT, bytes((0x2D,))),
+    )
+
+
+def apply_burst(pid, times):
+    _apply_scoped(pid, burst_blocks(times))
+
+
+def restore_forward(pid):
+    _apply_scoped(pid, ((8 + BURST_SLOT, bytes((0x25,))),))
+
+
+def _apply_scoped(pid, blocks):
+    if pid not in (PID, ALT_PID):
+        raise ValueError("Unsupported mouse")
+    frames = _frames(blocks)
+    device = _open_collection(pid)
     try:
-        status = bytes(device.get_feature_report(7, 32))
-        check_target_status(status)
+        status = bytes(device.get_feature_report(7, 32 if pid == ALT_PID else 16))
+        if pid == ALT_PID:
+            check_target_status(status)
+        elif len(status) != 16 or status[0] != 7 or status[9] > 5:
+            raise OSError("Unexpected USB 1140 status. No data sent.")
         for i, frame in enumerate(frames):
             if device.send_feature_report(frame) != 8:
                 raise OSError(f"Transfer stopped at report {i+1}. Settings may be incomplete.")
@@ -276,7 +323,7 @@ def apply_target(config, target):
         sleep(.35)
         check = bytes(device.get_feature_report(7, 16))
         if (len(check) != 16 or check[0] != 7 or check[2:4] != status[2:4]
-                or check[9] > 6):
+                or check[9] > (6 if pid == ALT_PID else 5)):
             raise OSError("Data sent, but the mouse did not return a valid status.")
     finally:
         device.close()

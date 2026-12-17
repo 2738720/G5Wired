@@ -1,4 +1,4 @@
-"""Local visual rhythm practice. No generated keyboard or mouse input."""
+"""Weapon presets, preview and onboard burst controls."""
 import json
 from pathlib import Path
 from tempfile import NamedTemporaryFile
@@ -9,7 +9,7 @@ from PIL import ImageTk
 
 from arsenal import COLUMNS, GUNS, icon
 from storage import data_dir
-from theme import BG, CARD, MUTED, button, label, menu
+from theme import BG, CARD, FIELD, MINT, MUTED, TEXT, WARN, button, label, menu
 
 GREEN = "#75f5ce"
 KEYS = ["Space", "F", "E", "Q", "V", "B", "C", "X", "Z", "F6", "F7", "F8", "F9"]
@@ -23,16 +23,18 @@ def beats(weapon, count):
 class PracticeSettings:
     def __init__(self, path=None):
         self.path = path or data_dir() / "valorant_profile.json"
-        self.weapon, self.key, self.count = "Vandal", "Space", 3
+        self.weapon, self.key, self.count, self.auto_write = "Vandal", "Space", 3, True
         try:
             data = json.loads(self.path.read_text(encoding="utf8"))
             if data["weapon"] in GUNS and data["key"] in KEYS and type(data["count"]) is int and 1 <= data["count"] <= 6:
                 self.weapon, self.key, self.count = data["weapon"], data["key"], data["count"]
+                if "auto_write" in data and type(data["auto_write"]) is bool:
+                    self.auto_write = data["auto_write"]
         except (OSError, ValueError, KeyError, TypeError):
             pass
 
     def save(self):
-        data = dict(weapon=self.weapon, key=self.key, count=self.count)
+        data = dict(weapon=self.weapon, key=self.key, count=self.count, auto_write=self.auto_write)
         with NamedTemporaryFile(dir=self.path.parent, delete=False) as temp:
             temp.write(json.dumps(data).encode())
         try:
@@ -42,9 +44,10 @@ class PracticeSettings:
 
 
 class ValorantPanel(c.CTkFrame):
-    def __init__(self, parent, settings):
+    def __init__(self, parent, settings, app):
         super().__init__(parent, fg_color="transparent")
         self.settings = settings
+        self.app = app
         self.hover = None
         self.jobs = []
         self.images = {}
@@ -54,7 +57,7 @@ class ValorantPanel(c.CTkFrame):
         self.down = False
         top = c.CTkFrame(self, fg_color="transparent")
         top.pack(fill="x", pady=(0,6))
-        label(top, "BURST PRACTICE", 13, GREEN, True).pack(side="left")
+        label(top, "ONBOARD BURST MACROS", 13, GREEN, True).pack(side="left")
         self.status = label(top, "", 13, MUTED)
         self.status.pack(side="right")
         self.grid_view = tk.Canvas(self, highlightthickness=0, bg=CARD, width=1, height=1)
@@ -78,10 +81,34 @@ class ValorantPanel(c.CTkFrame):
         self.track.bind("<Configure>", lambda _: self.paint_beats())
         self.hint = label(self, "", 13, MUTED)
         self.hint.pack(fill="x")
+        hardware = c.CTkFrame(self, fg_color="transparent")
+        hardware.pack(fill="x", pady=(8, 0))
+        self.auto_write = c.CTkSwitch(hardware, text="Auto-write burst to Side Forward",
+                                      command=self.toggle_auto_write,
+                                      font=("Segoe UI Semibold", 13), text_color=TEXT,
+                                      fg_color=FIELD, progress_color=MINT,
+                                      button_color="#151922", button_hover_color=BG,
+                                      switch_width=37, switch_height=20)
+        self.auto_write.pack(side="left")
+        if app.auto_burst:
+            self.auto_write.select()
+        button(hardware, "Restore Forward", app.restore_forward, 124).pack(side="right")
+        button(hardware, "Write now", app.write_now, 96, True).pack(side="right", padx=(0, 8))
+        self.device_status = label(self, "", 13, MUTED, wraplength=650, justify="left")
+        self.device_status.pack(fill="x", pady=(4, 0))
         root = self.winfo_toplevel()
         self.bindings = [(event, root.bind(event, handler, add="+")) for event,handler in
                          (("<KeyPress>",self.press), ("<KeyRelease>",self.release), ("<FocusOut>",self.release))]
         self.refresh()
+        self.show_device_status(app.burst_status, app.burst_tone)
+
+    def toggle_auto_write(self):
+        self.app.toggle_auto_burst(bool(self.auto_write.get()))
+
+    def show_device_status(self, text, tone=MUTED):
+        self.device_status.configure(text=text, text_color=tone)
+        if bool(self.auto_write.get()) != self.app.auto_burst:
+            (self.auto_write.select if self.app.auto_burst else self.auto_write.deselect)()
 
     def destroy(self):
         self.cancel()
@@ -127,6 +154,8 @@ class ValorantPanel(c.CTkFrame):
         self.color(previous)
         self.color(self.settings.weapon)
         self.preview()
+        if field in ("weapon", "count") and self.app.auto_burst:
+            self.app.queue_burst()
 
     def hit(self, event):
         for name,(x,y,r,b) in self.rects.items():
@@ -194,8 +223,8 @@ class ValorantPanel(c.CTkFrame):
         _, rate, mag = GUNS[s.weapon]
         self.times = beats(s.weapon, s.count)
         self.summary.configure(text=f"{s.weapon}   /   {rate:g} shots/s   /   {mag} rounds")
-        self.hint.configure(text=f"{s.key} previews {len(self.times)} {'beat' if len(self.times)==1 else 'beats'} here"
-                            f"  ·  {1000/rate:.1f} ms apart  ·  Hip fire only  ·  No input sent to the game")
+        self.hint.configure(text=f"{s.key} previews {len(self.times)} {'beat' if len(self.times)==1 else 'beats'}"
+                            f"  ·  {1000/rate:.1f} ms apart  ·  Writes onboard burst to Side Forward")
         self.paint_beats()
 
     def cancel(self):

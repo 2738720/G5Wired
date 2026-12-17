@@ -49,7 +49,7 @@ Both downloads include Python and all required libraries. The binaries are unsig
 - **RGB lighting** with Constant, DPI Breathing, Cycle Breathing, Neon, Ambilight, Response and LED Off. Adjust brightness, speed and individual colors.
 - **Button remapping** with an interactive mouse diagram. Use Identify button to check what Windows actually receives when you press a side button.
 - **Macro Manager** with keyboard shortcuts, mouse clicks, timed left-click holds, delays, dry runs and a 3-second test countdown. Choose Press once, Hold to repeat or Toggle.
-- **[Valorant practice](app/README.md#valorant-practice)** has a one-click shop for 20 guns. Preview the rhythm inside G5Wired. Macro shortcuts pause while Valorant runs.
+- **[Valorant burst macros](app/README.md#valorant-burst-macros)** covers 20 weapons with one-click **auto-write** of onboard left-click burst macros directly to the mouse's **Side Forward** button for quick mid-match gun switching, plus **Write now**, **Restore Forward**, toggleable auto-write, and a live rhythm preview.
 
 <div align="center">
   <img src="docs/Performance.png" alt="Six configurable DPI stages and polling rate" width="760" />
@@ -57,9 +57,12 @@ Both downloads include Python and all required libraries. The binaries are unsig
 
 ### Does it save macros on the mouse?
 
-The [manufacturer’s upload code](protocol.md#buttons-and-macros) includes onboard macro storage. G5Wired 1.3.0 saves custom sequences on Windows. Assigning a macro in Buttons links it to a Windows shortcut. Applying a button writes its base action only on USB 1D01. It can replace a previous macro binding on that button.
+The **Macros** tab and the **Valorant** tab work differently:
 
-Keep your original manufacturer profiles and exports. G5Wired cannot read back, restore or upload custom onboard sequences. Avoid applying a full profile on USB 1140 if you need to preserve an onboard macro.
+- **Valorant tab (onboard hardware burst macro)**: With **Auto-write burst to Side Forward** on (default), clicking any weapon or changing the shot count writes a press-once left-click burst macro directly to the mouse's onboard memory (`0x0400` event data, slot 4 record at `0x00C8`, and Side Forward button `0x000C = 0x2D`) on both `30FA:1140` and `30FA:1D01`. Writes are scoped so DPI, polling, RGB, and other buttons are left untouched. Use **Write now** to re-send at any time, or **Restore Forward** to set Side Forward back to normal Forward (`0x25`).
+- **Macros tab (software macros on Windows)**: Saves custom sequences locally in `macros.json`. Assigning a macro in **Buttons** links it to a Windows shortcut, which pauses automatically while Valorant is running. Applying a button writes only its base action.
+
+Keep your original manufacturer profiles and exports. G5Wired cannot read back or back up pre-existing manufacturer onboard macros. On `30FA:1140`, **Apply profile** writes the full template (including its macro region and Side Forward slot), which can overwrite onboard macro data. Using gameplay automation in online matches violates [Riot's Terms of Service](https://www.riotgames.com/en/terms-of-service) and risks an account ban.
 
 ### A few things worth knowing
 
@@ -89,6 +92,8 @@ To run the tests and package both downloads, install Inno Setup 7 and add its co
 ```powershell
 .\.venv\Scripts\python.exe app\test_macros.py
 .\.venv\Scripts\python.exe app\test_parity.py
+.\.venv\Scripts\python.exe -m unittest discover -s app -p "test_targeted.py" -v
+.\.venv\Scripts\python.exe -m unittest discover -s app -p "test_valorant.py" -v
 .\.venv\Scripts\python.exe app\test_gui.py
 .\.venv\Scripts\python.exe -m pip install pyinstaller==6.22.3
 .\.venv\Scripts\python.exe packaging\build.py
